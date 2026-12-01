@@ -1,0 +1,14 @@
+# Secretos
+.env
+.env.*
+supabase/functions/.env
+!supabase/functions/.env.example
+# Supabase local
+supabase/.branches
+supabase/.temp
+# Node / Next.js (Persona 3)
+node_modules/
+.next/
+.vercel/
+.DS_Store
+supabase/snippets/

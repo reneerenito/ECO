@@ -1,0 +1,292 @@
+openapi: 3.0.3
+info:
+  title: ECO · API
+  version: 0.1.0
+  description: |
+    Contratos entre módulos de ECO. Precios y cifras son supuestos a validar; los pagos son simulados.
+
+    * /obras ............ Persona 1 (estable)
+    * /consulta ......... Persona 2 (PROPUESTA: la ajusta su dueña)
+    * /informe/{creador}  Persona 4 (PROPUESTA: la ajusta su dueña)
+
+    Todos los errores usan el mismo formato: `{"error": {"codigo": "...", "mensaje": "..."}}`.
+servers:
+  - url: https://{proyecto}.supabase.co/functions/v1
+    variables:
+      proyecto: { default: TU-PROYECTO }
+  - url: http://127.0.0.1:54321/functions/v1
+    description: Supabase local (supabase start)
+
+tags:
+  - name: Ingesta (P1)
+  - name: Consulta (P2)
+  - name: Auditoría (P4)
+
+paths:
+  /obras:
+    post:
+      tags: [Ingesta (P1)]
+      summary: Registrar una obra
+      description: |
+        Sube el original a Storage, calcula la huella SHA-256 y el sello de tiempo, fragmenta el texto
+        y genera embeddings (gte-small, 384 dims). Si `regla` o `precio_por_consulta` no se envían,
+        se usan los valores por defecto del creador.
+        Se envía UNO de: `archivo` (multipart), `contenido` (texto o HTML) o `url`.
+      security: [{ jwtCreador: [] }, { llaveIngesta: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/CamposObra'
+                - type: object
+                  required: [archivo]
+                  properties:
+                    archivo:
+                      type: string
+                      format: binary
+                      description: PDF, .docx, .md, .txt, .html, audio, video o imagen (máx. 20 MB)
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/CamposObra'
+                - type: object
+                  properties:
+                    contenido: { type: string, description: Texto plano o HTML (p. ej. de un RSS) }
+                    url: { type: string, format: uri, description: Se descarga si no hay contenido }
+                    guid_rss: { type: string, description: Identificador del artículo en el feed (evita duplicados) }
+                    publicado_en: { type: string, format: date-time }
+                    origen: { type: string, enum: [rss] }
+            example:
+              creador_id: a0000000-0000-4000-8000-000000000001
+              titulo: Cómo armar tu fondo de emergencia
+              contenido: "<p>Un fondo de emergencia es dinero guardado solo para imprevistos…</p>"
+              regla: de_pago
+              precio_por_consulta: 0.02
+              guid_rss: https://ejemplo.com/ana/fondo-de-emergencia
+      responses:
+        '201':
+          description: Obra registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ObraRegistrada' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Obra duplicada (mismo hash o mismo guid_rss para ese creador). Trae `obra_id` de la existente.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /obras/feeds:
+    get:
+      tags: [Ingesta (P1)]
+      summary: Creadores con feed RSS (para n8n)
+      security: [{ llaveIngesta: [] }]
+      responses:
+        '200':
+          description: Lista de feeds
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    creador_id: { type: string, format: uuid }
+                    nombre: { type: string }
+                    rss_url: { type: string, format: uri }
+
+  /obras/reindexar:
+    post:
+      tags: [Ingesta (P1)]
+      summary: Calcular embeddings pendientes
+      security: [{ llaveIngesta: [] }]
+      parameters:
+        - in: query
+          name: limite
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Resultado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  procesados: { type: integer }
+                  pendientes: { type: integer }
+                  errores: { type: array, items: { type: string } }
+
+  /consulta:
+    post:
+      tags: [Consulta (P2)]
+      summary: "PROPUESTA · Consultar fragmentos de obras (semáforo + 402)"
+      description: |
+        Valida la API key, llama a `buscar_fragmentos`, aplica el semáforo y registra cada uso en `consultas`.
+        Lo libre responde 200; si hay fragmentos de pago y no se confirmó el pago, responde 402 con el precio.
+        Para pagar (simulado), se repite la petición con `aceptar_pago: true` y `precio_maximo` ≥ precio.
+      security: [{ apiKeyComprador: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pregunta]
+              properties:
+                pregunta: { type: string }
+                n: { type: integer, default: 5, maximum: 50 }
+                aceptar_pago: { type: boolean, default: false }
+                precio_maximo: { type: number, description: USD que el comprador acepta pagar por esta consulta }
+      responses:
+        '200':
+          description: Fragmentos con atribución
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  solicitud_id: { type: string, format: uuid }
+                  costo_total: { type: number }
+                  fragmentos:
+                    type: array
+                    items: { $ref: '#/components/schemas/FragmentoConAtribucion' }
+        '402':
+          description: Pago requerido
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: { $ref: '#/components/schemas/Error/properties/error' }
+                  precio: { type: number, example: 0.05 }
+                  moneda: { type: string, example: USD }
+                  obras_de_pago: { type: array, items: { type: string, format: uuid } }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /informe/{creador}:
+    get:
+      tags: [Auditoría (P4)]
+      summary: "PROPUESTA · Informe de auditoría de un creador"
+      parameters:
+        - in: path
+          name: creador
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: mes
+          schema: { type: string, example: 2026-11 }
+      security: [{ jwtCreador: [] }, { llaveIngesta: [] }]
+      responses:
+        '200':
+          description: Informe
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  creador_id: { type: string, format: uuid }
+                  periodo: { type: string }
+                  modelos_sondeados: { type: array, items: { type: string } }
+                  obras_auditadas: { type: integer }
+                  detecciones: { type: integer }
+                  umbral: { type: number }
+                  resultados:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        obra_id: { type: string, format: uuid }
+                        modelo: { type: string }
+                        canario_detectado: { type: boolean }
+                        p_valor: { type: number }
+
+components:
+  securitySchemes:
+    jwtCreador:
+      type: http
+      scheme: bearer
+      description: JWT de Supabase Auth del creador (panel de la Persona 3)
+    llaveIngesta:
+      type: apiKey
+      in: header
+      name: x-eco-ingesta-key
+      description: Secreto compartido para n8n y scripts (variable INGESTA_SECRET)
+    apiKeyComprador:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: API key del comprador (tabla api_keys, se guarda solo su SHA-256)
+
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Regla:
+      type: string
+      enum: [libre, de_pago, prohibido]
+      description: Semáforo del creador
+
+    CamposObra:
+      type: object
+      properties:
+        creador_id: { type: string, format: uuid, description: Obligatorio con x-eco-ingesta-key; se ignora con JWT }
+        titulo: { type: string, description: Obligatorio salvo que se deduzca del nombre del archivo }
+        regla: { $ref: '#/components/schemas/Regla' }
+        precio_por_consulta: { type: number, minimum: 0, description: USD por consulta; > 0 si regla = de_pago }
+        tema: { type: string }
+        idioma: { type: string, default: es }
+
+    ObraRegistrada:
+      type: object
+      properties:
+        obra:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            titulo: { type: string }
+            tipo: { type: string, enum: [texto, audio, video, imagen] }
+            regla: { $ref: '#/components/schemas/Regla' }
+            precio_por_consulta: { type: number }
+            hash_sha256: { type: string, example: 3f5a…c1 }
+            sellado_en: { type: string, format: date-time }
+            storage_path: { type: string }
+            estado: { type: string, enum: [procesando, lista, error, retirada] }
+            num_fragmentos: { type: integer }
+        fragmentos_sin_embedding: { type: integer }
+        advertencias: { type: array, items: { type: string } }
+
+    FragmentoConAtribucion:
+      type: object
+      description: Lo que devuelve buscar_fragmentos, más lo que /consulta decida exponer
+      properties:
+        fragmento_id: { type: integer }
+        obra_id: { type: string, format: uuid }
+        autor: { type: string }
+        titulo: { type: string }
+        url_origen: { type: string }
+        contenido: { type: string }
+        regla: { $ref: '#/components/schemas/Regla' }
+        precio_por_consulta: { type: number }
+        atribucion: { type: string, example: "Con aporte de Ana Morales" }
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            codigo: { type: string, example: obra_duplicada }
+            mensaje: { type: string }
