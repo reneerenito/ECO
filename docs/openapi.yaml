@@ -6,7 +6,7 @@ info:
     Contratos entre módulos de ECO. Precios y cifras son supuestos a validar; los pagos son simulados.
 
     * /obras ............ Persona 1 (estable)
-    * /consulta ......... Persona 2 (PROPUESTA: la ajusta su dueña)
+    * /consulta ......... Persona 2 (implementado, fase 1)
     * /informe/{creador}  Persona 4 (PROPUESTA: la ajusta su dueña)
 
     Todos los errores usan el mismo formato: `{"error": {"codigo": "...", "mensaje": "..."}}`.
@@ -127,11 +127,25 @@ paths:
   /consulta:
     post:
       tags: [Consulta (P2)]
-      summary: "PROPUESTA · Consultar fragmentos de obras (semáforo + 402)"
+      summary: Consultar fragmentos de obras (semáforo + 402)
       description: |
-        Valida la API key, llama a `buscar_fragmentos`, aplica el semáforo y registra cada uso en `consultas`.
-        Lo libre responde 200; si hay fragmentos de pago y no se confirmó el pago, responde 402 con el precio.
-        Para pagar (simulado), se repite la petición con `aceptar_pago: true` y `precio_maximo` ≥ precio.
+        Valida la API key (`x-api-key`), revisa el límite de uso, llama a `buscar_fragmentos`, aplica el
+        semáforo y registra cada uso en `consultas` (una fila por obra usada, con `solicitud_id`).
+
+        * Solo libres: 200.
+        * Hay obras de pago y no se aceptó el pago (o `precio_maximo` < precio): 402 con el precio total y
+          los fragmentos libres ya incluidos. Las obras de pago se registran como `pago_requerido`, `pagada = false`.
+        * Para pagar (simulado) se repite la petición con `aceptar_pago: true` y `precio_maximo` ≥ precio:
+          200 con todo; las obras de pago se registran como `respondida`, `pagada = true`.
+        * Se cobra `precio_por_consulta` una vez por obra por solicitud, no por fragmento.
+        * Las obras prohibidas nunca se entregan. Con `obra_id` de una obra prohibida responde 403 y se
+          registra `resultado = prohibida`.
+
+        * Solo se usan fragmentos con `similitud` ≥ 0.86 y a no más de 0.04 del mejor (constantes en `consulta/index.ts`),
+          para no entregar ni cobrar contenido que no tiene que ver con la pregunta.
+
+        Para la Persona 3: el ingreso es la suma de `costo` donde `resultado = respondida` y `pagada = true`.
+        Se despliega con `--no-verify-jwt` (los compradores no tienen sesión de Supabase).
       security: [{ apiKeyComprador: [] }]
       requestBody:
         required: true
@@ -141,13 +155,17 @@ paths:
               type: object
               required: [pregunta]
               properties:
-                pregunta: { type: string }
-                n: { type: integer, default: 5, maximum: 50 }
+                pregunta: { type: string, maxLength: 2000 }
+                n: { type: integer, default: 5, minimum: 1, maximum: 50 }
+                obra_id: { type: string, format: uuid, description: Opcional. Consultar solo esta obra }
                 aceptar_pago: { type: boolean, default: false }
-                precio_maximo: { type: number, description: USD que el comprador acepta pagar por esta consulta }
+                precio_maximo: { type: number, minimum: 0, description: USD que el comprador acepta pagar por esta consulta }
+            example:
+              pregunta: ¿Cuántos meses de gastos debe tener un fondo de emergencia?
+              n: 5
       responses:
         '200':
-          description: Fragmentos con atribución
+          description: Fragmentos con atribución (vacío si no hubo coincidencias)
           content:
             application/json:
               schema:
@@ -155,6 +173,7 @@ paths:
                 properties:
                   solicitud_id: { type: string, format: uuid }
                   costo_total: { type: number }
+                  moneda: { type: string, example: USD }
                   fragmentos:
                     type: array
                     items: { $ref: '#/components/schemas/FragmentoConAtribucion' }
@@ -166,10 +185,27 @@ paths:
                 type: object
                 properties:
                   error: { $ref: '#/components/schemas/Error/properties/error' }
-                  precio: { type: number, example: 0.05 }
+                  solicitud_id: { type: string, format: uuid }
+                  precio: { type: number, example: 0.04 }
                   moneda: { type: string, example: USD }
                   obras_de_pago: { type: array, items: { type: string, format: uuid } }
+                  detalle_obras_de_pago:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        obra_id: { type: string, format: uuid }
+                        titulo: { type: string }
+                        autor: { type: string }
+                        precio: { type: number }
+                  fragmentos_libres:
+                    type: array
+                    items: { $ref: '#/components/schemas/FragmentoConAtribucion' }
+        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
 
   /informe/{creador}:
@@ -280,6 +316,7 @@ components:
         contenido: { type: string }
         regla: { $ref: '#/components/schemas/Regla' }
         precio_por_consulta: { type: number }
+        similitud: { type: number, nullable: true, description: "Similitud coseno con la pregunta (0..1); null si solo hubo búsqueda por texto" }
         atribucion: { type: string, example: "Con aporte de Ana Morales" }
 
     Error:

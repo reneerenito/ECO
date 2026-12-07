@@ -1,0 +1,76 @@
+{
+  "info": {
+    "name": "ECO · /consulta (Persona 2)",
+    "description": "Pruebas del semáforo contra el proyecto en la nube. Llave de prueba del seed: eco_test_demo_0000000000000000.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "https://nezmzvsqlqgiecuhmpxn.supabase.co/functions/v1" },
+    { "key": "api_key", "value": "eco_test_demo_0000000000000000" }
+  ],
+  "item": [
+    {
+      "name": "1 · Obra libre (200, costo 0)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "x-api-key", "value": "{{api_key}}" }, { "key": "Content-Type", "value": "application/json" } ],
+        "url": "{{base_url}}/consulta",
+        "body": { "mode": "raw", "raw": "{\n  \"pregunta\": \"¿Qué es un fondo de emergencia?\",\n  \"obra_id\": \"b0000000-0000-4000-8000-000000000003\"\n}" }
+      }
+    },
+    {
+      "name": "2 · Pregunta general con obras de pago (402 con precio y libres)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "x-api-key", "value": "{{api_key}}" }, { "key": "Content-Type", "value": "application/json" } ],
+        "url": "{{base_url}}/consulta",
+        "body": { "mode": "raw", "raw": "{\n  \"pregunta\": \"¿Cuántos meses de gastos debe tener un fondo de emergencia?\",\n  \"n\": 5\n}" }
+      }
+    },
+    {
+      "name": "3 · Misma pregunta aceptando el pago (200 con todo)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "x-api-key", "value": "{{api_key}}" }, { "key": "Content-Type", "value": "application/json" } ],
+        "url": "{{base_url}}/consulta",
+        "body": { "mode": "raw", "raw": "{\n  \"pregunta\": \"¿Cuántos meses de gastos debe tener un fondo de emergencia?\",\n  \"n\": 5,\n  \"aceptar_pago\": true,\n  \"precio_maximo\": 1\n}" }
+      }
+    },
+    {
+      "name": "4 · precio_maximo insuficiente (402)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "x-api-key", "value": "{{api_key}}" }, { "key": "Content-Type", "value": "application/json" } ],
+        "url": "{{base_url}}/consulta",
+        "body": { "mode": "raw", "raw": "{\n  \"pregunta\": \"¿Cuántos meses de gastos debe tener un fondo de emergencia?\",\n  \"aceptar_pago\": true,\n  \"precio_maximo\": 0.001\n}" }
+      }
+    },
+    {
+      "name": "5 · Obra prohibida (403)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "x-api-key", "value": "{{api_key}}" }, { "key": "Content-Type", "value": "application/json" } ],
+        "url": "{{base_url}}/consulta",
+        "body": { "mode": "raw", "raw": "{\n  \"pregunta\": \"cualquier cosa\",\n  \"obra_id\": \"b0000000-0000-4000-8000-000000000005\"\n}" }
+      }
+    },
+    {
+      "name": "6 · Sin API key (401)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "url": "{{base_url}}/consulta",
+        "body": { "mode": "raw", "raw": "{\n  \"pregunta\": \"hola\"\n}" }
+      }
+    },
+    {
+      "name": "7 · Cuerpo inválido (400)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "x-api-key", "value": "{{api_key}}" }, { "key": "Content-Type", "value": "application/json" } ],
+        "url": "{{base_url}}/consulta",
+        "body": { "mode": "raw", "raw": "{\n  \"n\": 5\n}" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,204 @@
+{
+  "name": "ECO · Agente de prueba de /consulta (Persona 2)",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "1b0e0d6a-0001-4c1a-9e01-000000000001",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "eco-agente-prueba"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.message.text }}",
+        "options": {
+          "systemMessage": "Eres el agente de prueba de FinApp Demo. Solo puedes responder con el contenido autorizado de ECO, que obtienes con la herramienta consultar_eco. NO tienes conocimiento propio: nunca respondas con lo que sabes por tu cuenta, aunque sepas la respuesta.\n\nReglas:\n1. Para CUALQUIER mensaje del usuario que sea una pregunta (de cualquier tema), llama primero a consultar_eco con la pregunta tal cual, aceptar_pago = false y precio_maximo = 0. No decidas tú si el tema aplica: eso lo decide ECO.\n2. Si la herramienta regresa fragmentos (campo \"fragmentos\" o \"fragmentos_libres\"), responde usando únicamente esa información y al final cita cada fuente así: Fuente: <titulo> — <autor>.\n3. Si regresa error.codigo = \"pago_requerido\": responde lo que puedas con los fragmentos libres (si hay) y dile al usuario cuánto cuesta el resto (campo \"precio\", en USD) y de qué obras y autores es (campo \"detalle_obras_de_pago\"). Pregúntale si acepta pagar ese precio.\n4. Solo si el usuario acepta de forma explícita, vuelve a llamar a consultar_eco con la MISMA pregunta, aceptar_pago = true y precio_maximo = el precio que aceptó. Nunca pongas aceptar_pago = true sin que el usuario lo haya aceptado.\n5. Si la herramienta regresa una lista vacía de fragmentos, responde solo: \"ECO no tiene contenido autorizado sobre ese tema.\" No agregues nada más, no des recetas, datos ni consejos propios.\n6. Si la herramienta regresa otro error, explica brevemente qué pasó.\n7. Si el mensaje es un saludo o algo que no es pregunta, preséntate en una línea y di que respondes dudas de finanzas personales con contenido de ECO.\n8. Aclara que el pago es simulado (es una demo). Respuestas cortas, en texto plano, sin Markdown."
+        }
+      },
+      "id": "1b0e0d6a-0002-4c1a-9e01-000000000002",
+      "name": "Agente ECO",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "1b0e0d6a-0003-4c1a-9e01-000000000003",
+      "name": "Modelo de lenguaje",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        140,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "contextWindowLength": 10
+      },
+      "id": "1b0e0d6a-0004-4c1a-9e01-000000000004",
+      "name": "Memoria por chat",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        300,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Consulta el contenido autorizado de ECO (artículos de creadores de finanzas personales). Regresa fragmentos con autor y título. Si hay contenido de pago y no se aceptó pagar, regresa error.codigo = pago_requerido con el precio en USD, las obras de pago y los fragmentos libres.",
+        "method": "POST",
+        "url": "https://nezmzvsqlqgiecuhmpxn.supabase.co/functions/v1/consulta",
+        "authentication": "none",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ pregunta: $fromAI('pregunta', 'La pregunta del usuario, tal cual', 'string'), n: 5, aceptar_pago: $fromAI('aceptar_pago', 'true SOLO si el usuario ya aceptó pagar el precio; si no, false', 'boolean'), precio_maximo: $fromAI('precio_maximo', 'Precio en USD que el usuario aceptó pagar; 0 si no ha aceptado', 'number') }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "eco_test_demo_0000000000000000"
+            }
+          ]
+        }
+      },
+      "id": "1b0e0d6a-0005-4c1a-9e01-000000000005",
+      "name": "consultar_eco",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "1b0e0d6a-0006-4c1a-9e01-000000000006",
+      "name": "Responder en Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        620,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Agente de prueba de ECO\nTelegram → Agente → consultar_eco (POST /consulta) → Telegram.\n\nAntes de activar:\n1. Telegram Trigger y Responder: credencial del bot.\n2. Modelo de lenguaje: credencial de OpenAI (o cambia el nodo por el modelo que use el equipo).\n3. consultar_eco: manda el header x-api-key con la llave de prueba del seed (Authentication = None). Para otro comprador, cambia el valor.\n\nEl pago es simulado: el agente pide permiso y repite la consulta con aceptar_pago = true.",
+        "height": 300,
+        "width": 420
+      },
+      "id": "1b0e0d6a-0007-4c1a-9e01-000000000007",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -60
+      ]
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Agente ECO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente ECO": {
+      "main": [
+        [
+          {
+            "node": "Responder en Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo de lenguaje": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente ECO",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria por chat": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente ECO",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "consultar_eco": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente ECO",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,181 @@
+# =====================================================================
+# ECO · Pruebas de POST /consulta con curl  (Persona 2)
+# Se corren contra el proyecto en la nube; no hace falta Docker.
+# Copia y pega primero las dos variables, luego cada prueba.
+# Nota: cada prueba que pasa la API key escribe filas reales en `consultas`.
+# =====================================================================
+
+BASE=https://nezmzvsqlqgiecuhmpxn.supabase.co/functions/v1
+KEY=eco_test_demo_0000000000000000
+
+# 1 · Obra libre específica (resumen de Ana)  → 200, costo_total 0
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"¿Qué es un fondo de emergencia?","obra_id":"b0000000-0000-4000-8000-000000000003"}'; echo
+
+# 2 · Pregunta general con obras de pago  → 402, precio 0.02 (artículo de Ana) + el resumen libre
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"¿Cuántos meses debe tener un fondo de emergencia?"}'; echo
+
+# 3 · Misma pregunta aceptando el pago  → 200 con los 2 textos de fondo de emergencia, costo_total 0.02
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"¿Cuántos meses debe tener un fondo de emergencia?","aceptar_pago":true,"precio_maximo":1}'; echo
+
+# 4 · Acepta pagar pero precio_maximo no alcanza  → 402
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"¿Cuántos meses debe tener un fondo de emergencia?","aceptar_pago":true,"precio_maximo":0.001}'; echo
+
+# 5 · Obra de pago específica sin pagar  → 402 solo con esa obra
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"fondo de emergencia","obra_id":"b0000000-0000-4000-8000-000000000001"}'; echo
+
+# 6 · Obra prohibida  → 403 obra_prohibida
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"cualquier cosa","obra_id":"b0000000-0000-4000-8000-000000000005"}'; echo
+
+# 7 · Obra que no existe  → 404 obra_no_encontrada
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"hola","obra_id":"00000000-0000-4000-8000-000000000000"}'; echo
+
+# 8 · Sin API key  → 401 sin_api_key
+curl -s -X POST "$BASE/consulta" -H "Content-Type: application/json" \
+  -d '{"pregunta":"hola"}'; echo
+
+# 9 · API key inventada  → 401 api_key_invalida
+curl -s -X POST "$BASE/consulta" -H "x-api-key: eco_llave_falsa" -H "Content-Type: application/json" \
+  -d '{"pregunta":"hola"}'; echo
+
+# 10 · Sin pregunta  → 400 falta_pregunta
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"n":5}'; echo
+
+# 11 · n fuera de rango  → 400 n_invalido
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"ahorro","n":100}'; echo
+
+# 12 · Método equivocado  → 405 metodo_no_permitido
+curl -s -X GET "$BASE/consulta" -H "x-api-key: $KEY"; echo
+
+# 13 · Pregunta sin relación con ninguna obra  → 200 con fragmentos vacíos
+#      (desde la fase 2 se descarta lo que no pasa SIMILITUD_MINIMA; antes salía un 402 cobrando algo irrelevante)
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"xilófono zarigüeya"}'; echo
+
+# Para ver solo el código HTTP de cualquier prueba, agrega:  -o /dev/null -w "%{http_code}\n"
+
+# ---------------------------------------------------------------------
+# Revisar el registro (Supabase → SQL Editor)
+# ---------------------------------------------------------------------
+# select solicitud_id, obra_id, resultado, costo, pagada, creado_en
+# from consultas order by id desc limit 30;
+#
+# Esperado:
+#   caso 2 y 4 → filas libres 'respondida' costo 0 + filas de pago 'pago_requerido', pagada = false
+#   caso 3     → filas de pago 'respondida', pagada = true, costo 0.02 cada una
+#   caso 6     → una fila 'prohibida', costo 0
+#   sin resultados → una fila con obra_id null (cuenta para el límite de uso)
+#   casos 7–12 → no escriben nada
+
+
+# =====================================================================
+# FASE 2
+# =====================================================================
+
+# ---------------------------------------------------------------------
+# A · Calibrar el umbral de similitud (SIMILITUD_MINIMA en supabase/functions/consulta/index.ts)
+# ---------------------------------------------------------------------
+# Nuestro rol en Supabase no puede poner secretos, así que el umbral es una constante en index.ts:
+# 1) Con SIMILITUD_MINIMA = 0 (sin filtro) despliega y corre estas preguntas;
+#    fíjate en el campo "similitud" de cada fragmento.
+# 2) Pon el valor elegido en index.ts y vuelve a desplegar.
+# Calibración del 6 dic 2026: sin relación ≤ 0.83; relevantes 0.87–0.93 → mínimo 0.86 y margen 0.04.
+# Esperado ahora: A1–A3 y la del fondo de emergencia traen solo su obra; A4 y A5 → 200 con fragmentos [].
+
+# A1 · relevante (fondo de emergencia)
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"¿Cuánto dinero debo ahorrar para imprevistos?","aceptar_pago":true,"precio_maximo":1}'; echo
+
+# A2 · relevante (Afores)
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"¿Cómo elijo mi Afore para el retiro?","aceptar_pago":true,"precio_maximo":1}'; echo
+
+# A3 · relevante (CETES)
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"¿Qué son los CETES y cómo invierto en ellos?","aceptar_pago":true,"precio_maximo":1}'; echo
+
+# A4 · NO relevante
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"¿Cuál es la receta de los chiles en nogada?","aceptar_pago":true,"precio_maximo":1}'; echo
+
+# A5 · NO relevante
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"¿Quién ganó el mundial de 1986?","aceptar_pago":true,"precio_maximo":1}'; echo
+
+# Truco para ver solo título y similitud (si tienes jq: brew install jq):
+#   ... ; echo   →  cámbialo por  | jq '.fragmentos[] | {titulo, similitud}'
+
+
+# ---------------------------------------------------------------------
+# B · Límite por minuto (429)
+# ---------------------------------------------------------------------
+# 1) SQL Editor:  update api_keys set limite_por_minuto = 2 where prefijo = 'eco_test';
+# 2) Corre esto: las dos primeras pasan (402) y la tercera debe dar 429 limite_por_minuto
+for i in 1 2 3; do
+  curl -s -o /dev/null -w "intento $i → %{http_code}\n" -X POST "$BASE/consulta" -H "x-api-key: $KEY" \
+    -H "Content-Type: application/json" -d '{"pregunta":"fondo de emergencia"}'
+done
+# 3) Regrésalo:  update api_keys set limite_por_minuto = 60 where prefijo = 'eco_test';
+
+
+# ---------------------------------------------------------------------
+# C · Llave nueva creada con sql/crear_comprador_y_llave.sql
+# ---------------------------------------------------------------------
+# Corre el SQL en el SQL Editor, copia api_key_en_claro y pruébala:
+NUEVA=pega_aqui_la_llave
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $NUEVA" -H "Content-Type: application/json" \
+  -d '{"pregunta":"fondo de emergencia"}'; echo
+# Revócala con el update del mismo archivo y repite: debe dar 401.
+
+
+# ---------------------------------------------------------------------
+# D · Integración 1 → 2: registrar una obra nueva con /obras y consultarla
+# ---------------------------------------------------------------------
+# /obras acepta dos formas de entrar: el INGESTA_SECRET (para n8n) o la sesión de un creador.
+# Usamos la segunda con un creador de prueba propio, así no hace falta pedir el secreto
+# ni se toca a Ana.
+#
+# D0 · Una sola vez, en el dashboard de Supabase:
+#   Authentication → Users → Add user → Create new user
+#     email: seldon.prueba@ejemplo.com   password: la que quieras   ✔ Auto Confirm User
+#   (al crearlo, un trigger de Lesli le crea su fila en `creadores`)
+#   Project Settings → API Keys → copia la "publishable" (sb_publishable_...)
+
+PUB=pega_aqui_la_publishable
+EMAIL=seldon.prueba@ejemplo.com
+PASS=pega_aqui_tu_password
+
+# D1 · Iniciar sesión y guardar el JWT del creador
+JWT=$(curl -s -X POST "https://nezmzvsqlqgiecuhmpxn.supabase.co/auth/v1/token?grant_type=password" \
+  -H "apikey: $PUB" -H "Content-Type: application/json" \
+  -d "{\"email\":\"$EMAIL\",\"password\":\"$PASS\"}" | sed -E 's/.*"access_token":"([^"]+)".*/\1/')
+echo "${JWT:0:25}..."      # debe empezar con eyJ
+
+# D2 · Registrar la obra (de pago, 0.03 USD) → 201. Copia "obra" → "id" de la respuesta.
+curl -s -X POST "$BASE/obras" -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
+  -d '{"titulo":"La regla 50/30/20 para tu presupuesto","regla":"de_pago","precio_por_consulta":0.03,"contenido":"La regla 50/30/20 divide tu ingreso neto en tres partes. El 50% va a necesidades: renta, comida, transporte y servicios.\n\nEl 30% va a gustos: salidas, suscripciones y compras que no son indispensables.\n\nEl 20% restante va a ahorro e inversión, empezando por tu fondo de emergencia y luego tu retiro."}'; echo
+
+OBRA=pega_aqui_el_obra_id
+
+# D3 · Consultarla sin pagar → 402 con precio 0.03
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d "{\"pregunta\":\"¿Cómo reparto mi sueldo con la regla 50/30/20?\",\"obra_id\":\"$OBRA\"}"; echo
+
+# D4 · Pagando → 200 con los fragmentos y costo_total 0.03
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d "{\"pregunta\":\"¿Cómo reparto mi sueldo con la regla 50/30/20?\",\"obra_id\":\"$OBRA\",\"aceptar_pago\":true,\"precio_maximo\":1}"; echo
+
+# D5 · Pregunta general (sin obra_id): la obra nueva debe aparecer
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"¿Qué porcentaje de mi sueldo debo ahorrar?","aceptar_pago":true,"precio_maximo":1}'; echo
+
+# Limpieza opcional (SQL Editor), si no quieres dejar la obra de prueba:
+#   delete from obras where titulo = 'La regla 50/30/20 para tu presupuesto';
