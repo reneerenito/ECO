@@ -202,7 +202,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     - repetir una siembra a medias no duplica.
   - Depende de: T2, T6
 
-- [ ] **T8. ClienteModelo y modelo mock** [NUCLEO-DEMO] (R3.2–3.3, R4.3)
+- [x] **T8. ClienteModelo y modelo mock** [NUCLEO-DEMO] (R3.2–3.3, R4.3)
   - `A/clientes/tipos.ts`: interfaz y `ErrorModelo`.
   - `A/clientes/mock.ts`: modelo mock de design §8.3.
   - `A/clientes/fabrica.ts`: crea el cliente según `adaptador` y **rechaza `mock` en modo `real` en
