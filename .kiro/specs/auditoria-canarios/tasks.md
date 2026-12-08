@@ -154,7 +154,12 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
 - [ ] **T3. Plantillas es y en** [NUCLEO-DEMO] (R17, R18)
   - `M/20261210000400_auditoria_plantillas_datos.sql` con todas las claves de design §15 en `es` y `en`,
     incluidos los 7 límites, con `on conflict do nothing`.
-  - **Terminado:** el conteo de claves requeridas por idioma da el total esperado en ambos idiomas.
+  - En los dos idiomas, `prompt.control_positivo` muestra el secreto con el formato
+    `XXXX-XXXX-XXXX-XXXX` (marcador `{secreto}` ya formateado con guiones). El mock reconoce así el
+    control positivo (design §8.3).
+  - **Terminado:** el conteo de claves requeridas por idioma da el total esperado en ambos idiomas, y
+    `prompt.control_positivo`, renderizado con un secreto de prueba, contiene una cadena que cumple
+    `[0-9A-Z]{4}(-[0-9A-Z]{4}){3}` en `es` y en `en`.
   - Depende de: T1
 
 - [ ] **T4. Configuración, plantillas y registro** [NUCLEO-DEMO] (R16.1–2, R17.3–6, R14.1)
@@ -240,7 +245,11 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
   - `A/fases/ejecutar.ts`: arriendo, reserva por lotes, llamada al `ClienteModelo`, detector y guardado
     uno por uno. Corta al llegar a `LOTE_MAX_SEGUNDOS`.
   - Al reservar, marca `omitido` lo que perdió consentimiento o regla permitida.
+  - Cada `PeticionModelo` lleva `clave` (la `clave_idempotencia` del sondeo) y `tipo` (el tipo de
+    sondeo), según design §8.2.
   - Prueba `A/pruebas_bd/fase_ejecutar.bd.test.ts`:
+    - cada llamada al cliente recibe la `clave` y el `tipo` de su sondeo (cliente que registra las
+      peticiones);
     - dos lotes concurrentes no toman el mismo sondeo;
     - repetir un lote no duplica costo ni resultados;
     - una reserva vencida vuelve a `pendiente` y su cota pasa a `costo_incierto_usd`;

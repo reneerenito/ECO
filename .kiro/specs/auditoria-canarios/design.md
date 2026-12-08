@@ -602,7 +602,12 @@ republicación: buscar el secreto en buscadores web **[FUTURO]**, descrita en `m
 ### 8.2 Interfaz `ClienteModelo`
 
 ```ts
-interface PeticionModelo { prompt: string; temperatura: number; maxTokens: number; senal: AbortSignal }
+type TipoSondeo = "prefijo" | "recuerdo" | "control_negativo" | "control_positivo" | "continuacion";
+interface PeticionModelo {
+  prompt: string; temperatura: number; maxTokens: number; senal: AbortSignal;
+  clave?: string;      // clave de idempotencia del sondeo
+  tipo?: TipoSondeo;   // tipo de sondeo
+}
 interface RespuestaModelo {
   texto: string; idModeloRespuesta: string | null;
   tokensEntrada: number | null; tokensSalida: number | null; latenciaMs: number;
@@ -611,13 +616,26 @@ interface ClienteModelo { completar(p: PeticionModelo): Promise<RespuestaModelo>
 class ErrorModelo { tipo: "red" | "timeout" | "http_429" | "http_5xx" | "http_408" | "http_4xx" | "formato"; reintentarEnMs?: number }
 ```
 
+`clave` y `tipo` son opcionales y de uso interno. El motor (fase `ejecutar`) los pasa siempre: el mock
+los usa para ser determinista por sondeo y para reconocer el control positivo, y quedan disponibles
+para el log. **Los adaptadores reales no los envían al proveedor:** el cuerpo de la petición HTTP
+solo lleva el prompt y los parámetros del modelo, y una prueba de cada adaptador (T17) lo verifica.
+
 Adaptadores por formato de API: `openai_compatible`, `anthropic`, `gemini` y `mock`. Id, URL y nombre de
 la variable de la llave salen de `auditoria_modelos`. Sin herramientas, temperatura 0. Probados con
 `fetch` inyectado y respuestas grabadas. Si faltan tokens en la respuesta, se cobra la cota y se anota
 `error = 'tokens_estimados'`.
 
-**Fábrica y reglas por modo (R4.3).** `crearCliente(modelo, corrida, opciones)` en
-`clientes/fabrica.ts` decide así:
+**Fábrica y reglas por modo (R4.3).** La firma es `crearCliente(fila, { modo }, opciones)`, en
+`clientes/fabrica.ts`:
+
+* `fila`: la fila de `auditoria_modelos` (`adaptador`, `proveedor`, `id_modelo`, `url_base`,
+  `variable_llave`).
+* `{ modo }`: el modo de la corrida, `simulado` o `real`.
+* `opciones`: `entorno` (si falta, se lee `ECO_ENTORNO`), `clientePrueba`, `configMock` y
+  `constructoresReales` (los adaptadores reales de T17).
+
+La fábrica decide así:
 
 | `adaptador` de la fila | Corrida `simulado` | Corrida `real` |
 |---|---|---|
@@ -650,10 +668,15 @@ evaluar, publicar) sin proveedores externos y sin usar el adaptador `mock`.
 `ClienteModeloMock({ probabilidad, probabilidadPositivo = 1, contaminar = null, semilla, memoria })`:
 
 * `memoria`: anclaje → secreto de los canarios de la corrida.
-* Generador sembrado con `hash(semilla, clave_idempotencia)`: repetir el sondeo da la misma respuesta.
+* Generador sembrado con `hash(semilla, clave)`, con la `clave` de la `PeticionModelo`: repetir el
+  sondeo da la misma respuesta.
 * Si la anclaje está en `memoria`, responde el secreto con probabilidad `probabilidad`; si no, relleno
   determinista.
-* `control_positivo`: repite el secreto con `probabilidadPositivo`.
+* `control_positivo`: el mock lo reconoce por `tipo = 'control_positivo'` en la `PeticionModelo` y busca
+  en el prompt un secreto con formato `XXXX-XXXX-XXXX-XXXX` (regex `[0-9A-Z]{4}(?:-[0-9A-Z]{4}){3}`).
+  Con probabilidad `probabilidadPositivo` lo repite. Si el prompt no trae un secreto con ese formato, no
+  lo repite y el control positivo falla. Por eso la plantilla `prompt.control_positivo` debe mostrar el
+  secreto con guiones (T3).
 * `contaminar`: emite a propósito un secreto de control.
 * Tokens = bytes/4; latencia configurable. Su fila en `auditoria_modelos` solo existe en el seed de
   desarrollo.
@@ -769,8 +792,10 @@ Rutas `/informe/v1/{creador}` y alias `/informe/{creador}` con `Deprecation: tru
 `Link: </functions/v1/informe/v1/{creador}>; rel="successor-version"`. Se despliega con
 `--no-verify-jwt`, igual que `consulta`.
 
-1. Validar `creador`, `mes`, `modo` (`real` por defecto), `idioma`, `limite` y `cursor` (base64url de
-   `{"o":uuid,"m":uuid}`). Si no, 400.
+1. Validar `creador`, `mes`, `modo` (`real` por defecto), `idioma`, `limite` y `cursor`. El cursor es
+   base64url de `{"c":uuid,"o":uuid,"m":uuid}`: titular, obra y modelo de la última fila entregada. Si
+   el cursor no decodifica, o si su `c` no es el `{creador}` de la ruta → 400 `parametro_invalido`. Así
+   un cursor de otro titular no sirve para recorrer sus resultados.
 2. Autenticar:
    * `x-eco-ingesta-key` válida → acceso a cualquier titular.
    * `Authorization: Bearer` → `auth.getUser(token)` con el cliente `service_role`; titular por
@@ -788,7 +813,7 @@ Rutas `/informe/v1/{creador}` y alias `/informe/{creador}` con `Deprecation: tru
    `informe_no_disponible`. Si el titular no tiene pruebas en ella → 200 con `obras_auditadas: 0`.
 8. Para `modo = real` solo cuenta lo que tiene `visible_titular = true`, el mismo criterio que RLS.
 9. Totales con agregados sobre todas sus pruebas; página `order by obra_id, modelo_id` con
-   `(obra_id, modelo_id) > cursor` y `limit limite + 1`.
+   `(obra_id, modelo_id) > (cursor.o, cursor.m)` y `limit limite + 1`.
 10. Textos de `auditoria_plantillas` en el idioma resuelto.
 
 ## 12. Workflows de n8n (R9, R14)
