@@ -24,6 +24,8 @@ export interface OpcionesInforme {
   periodo?: string;
   /** El primer par (obra, modelo) del primer titular lleva evidencia. Por defecto true. */
   evidencia?: boolean;
+  /** Ids de usuarios de Auth ya creados (uno por titular). Si faltan, se crean usuarios sin contraseña. */
+  usuarios?: string[];
   /** El titular no consiente la auditoria (sin fila de preferencias con auditoria_activa). */
   sinConsentimiento?: boolean;
 }
@@ -59,7 +61,7 @@ export async function crearInformeSintetico(sql: Sql, o: OpcionesInforme = {}): 
 
   const titulares: TitularSintetico[] = [];
   for (let t = 0; t < nTitulares; t++) {
-    const userId = await crearUsuarioAuth(sql);
+    const userId = o.usuarios?.[t] ?? await crearUsuarioAuth(sql);
     const [c] = await sql`
       insert into creadores (nombre, user_id) values (${"titular informe " + hexAleatorio(4)}, ${userId})
       on conflict (user_id) do update set nombre = excluded.nombre

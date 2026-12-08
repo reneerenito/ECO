@@ -444,7 +444,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     - Decisión conservadora: la planeación recorre a todos los titulares con consentimiento, no solo al de la
       demo; en una base de desarrollo limpia solo hay uno.
 
-- [ ] **T13. Pruebas de RLS** [NUCLEO-DEMO] (R7.4–7.6, R21.5)
+- [x] **T13. Pruebas de RLS** [NUCLEO-DEMO] (R7.4–7.6, R21.5)
   - `A/pruebas_bd/rls.bd.test.ts`, por PostgREST con el JWT de 3 titulares:
     - A no ve filas de B;
     - **ningún titular ve filas `simulado` ni de corridas en curso o sin publicar, aunque sean suyas**;
@@ -457,6 +457,17 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
       métricas.
   - **Terminado:** todas las aserciones pasan.
   - Depende de: T10d, T12
+  - **Notas de cierre (2026-12-09):**
+    - `rls.bd.test.ts` tiene 3 pruebas con 3 usuarios reales de Auth local (alta por la API de administración y
+      sesión por contraseña) y llamadas reales a PostgREST. Se salta si no hay API local; toma las claves de
+      `ECO_API_URL`, `ECO_ANON_KEY` y `ECO_SERVICE_ROLE_KEY` o de `supabase status -o env` (por eso necesita
+      `--allow-run`).
+    - Cubre, además de lo pedido: una corrida simulada, una real en curso y una real terminada sin publicar con
+      filas de los mismos titulares (ninguna se ve); columnas no concedidas (`creador_id`, `modo`,
+      `visible_titular`, `log_p_crudo`, `auditoria_id`) dan `42501`; el titular no escribe ni borra resultados;
+      el upsert de la preferencia ajena da 403 y no cambia nada; `auditar_prohibidas` da `42501`; `anon` no
+      ve resultados ni preferencias; `authenticated` no ejecuta las funciones `auditoria_*` por RPC.
+    - `auditoria_metricas` no existe todavía (T21): hoy responde 404, que cuenta como "no se puede leer".
 
 - [ ] **T14. Workflows n8n de corrida y siembra** [NUCLEO-DEMO] (R10.4)
   - `N/auditoria_corrida.json` y `N/auditoria_siembra.json` según design §12, sin URL ni llaves en el
