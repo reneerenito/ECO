@@ -635,7 +635,7 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
       incluidas las llaves de modelos activos que faltan) y `proveedores` con `llave_configurada` booleana. La prueba
       comprueba que el valor de una llave no aparece en la respuesta.
 
-- [ ] **T21. Observabilidad y alertas** [NUCLEO-LANZAMIENTO] (R14)
+- [x] **T21. Observabilidad y alertas** [NUCLEO-LANZAMIENTO] (R14)
   - `M/20261210000700_auditoria_vistas.sql` con `auditoria_metricas`. El número es 0700 y no 0300 para
     no quedar antes de migraciones ya aplicadas.
   - Creación de alertas en las fases, endpoints de alertas y `N/auditoria_alertas.json`.
@@ -643,6 +643,20 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     apariciones de secretos, texto de obra, correos y llaves de prueba.
   - **Terminado:** las pruebas pasan y cada tipo de alerta se genera en alguna prueba.
   - Depende de: T10d, T18
+  - **Notas de cierre (2026-12-10):**
+    - La migración es `M/20261210001100_auditoria_vistas.sql`, no `0700`: 0800, 0900 y 1000 ya estaban aplicadas y
+      `supabase db push` rechaza un número menor que uno aplicado.
+    - `auditoria_metricas` (por corrida y modelo): sondeos por estado, costo, p50 y p95 de latencia, errores por tipo.
+      Sin acceso para `anon` y `authenticated`.
+    - `alertas.ts` y rutas `GET /auditoria/alertas/pendientes` y `POST /auditoria/alertas/{id}/atendida`; cada alerta
+      lleva `accion_sugerida`. Las fases ya creaban las alertas (T10d, T18, T19, T20).
+    - `N/auditoria_alertas.json`: cada 15 min, un correo por alerta al operador y `atendida` solo si el correo salió.
+      `probar_n8n.sh` (caso E) lo prueba con `herramientas/smtp_sumidero.py`, un SMTP local que rechaza el primer envío.
+    - `pruebas_bd/observabilidad.bd.test.ts` (3 pruebas): `costo_alto` con `AUDITORIA_PCT_ALERTA_COSTO=0.0001` (el 0 no
+      es válido en la configuración), endpoints de alertas, vista de métricas y logs de una corrida completa sin
+      secretos, texto de obra, correos, nombres ni llaves. Los otros cinco tipos los generan `presupuesto`,
+      `modelo_caido`, `punta_a_punta` y `cancelar_salud`.
+    - Resultado: auditoría 229 pruebas OK, informe 2 OK, `probar_n8n.sh` OK.
 
 - [ ] **T22. Correo mensual** [NUCLEO-LANZAMIENTO] (R9)
   - Endpoints de envíos, token de baja HMAC, `GET /auditoria/baja` y `N/auditoria_correo.json`.
