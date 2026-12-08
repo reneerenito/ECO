@@ -3,12 +3,7 @@
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { crearManejadorInforme } from "../../informe/manejador.ts";
 import { configDePrueba } from "./ayudas/fases.ts";
-import {
-  borrarInformeSintetico,
-  crearInformeSintetico,
-  crearUsuarioAuth,
-  type InformeSintetico,
-} from "./ayudas/informe.ts";
+import { borrarInformeSintetico, crearInformeSintetico, crearUsuarioAuth } from "./ayudas/informe.ts";
 import { conectar, hexAleatorio, SIN_BD, type Sql } from "./ayudas/bd.ts";
 
 const opciones = { ignore: SIN_BD, sanitizeResources: false, sanitizeOps: false };
