@@ -816,6 +816,23 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     del seed en el código o las migraciones del módulo.
   - **Terminado:** el workflow pasa en un push a `p4/auditoria`.
   - Depende de: T15, T30
+  - **Estado (2026-12-10): pendiente.** El workflow está escrito y sus pasos pasan en local, pero el criterio pide que
+    pase en un push a `p4/auditoria`. No hice push: es una acción sobre el repositorio compartido y requiere
+    aprobación.
+    - `.github/workflows/auditoria.yml` tiene dos trabajos. `estatico`: búsqueda de datos del seed, `deno lint` y
+      `deno fmt --check` de `auditoria` e `informe`, pruebas sin base y `@redocly/cli@2.88.0 lint`.
+      `base_de_datos`: Supabase CLI 3.5.0, cliente `psql` 17, `supabase start` sin Edge Runtime, `db reset`,
+      reaplicación de cada `*_auditoria_*.sql` con `ON_ERROR_STOP` y pruebas con `BD_PRUEBAS_URL`.
+    - `herramientas/revisar_datos_fijos.sh` extrae del seed los UUID, correos, la llave `eco_test_` y los nombres de
+      creadores, y falla si alguno aparece en `auditoria`, `informe`, `n8n/auditoria` o las migraciones `*_auditoria_*`.
+      Probado: con un id del seed insertado a propósito falla con código 1; sin él, 16 valores en 112 archivos y sin
+      coincidencias.
+    - En local, tras `supabase db reset`: las 9 migraciones del módulo se reaplicaron sin errores; `deno lint` y
+      `deno fmt --check` limpios (se quitó un import sin uso de `observabilidad.bd.test.ts`); auditoría 249 OK sin base
+      ignora 118 y con base pasa 249; informe 2 OK; redocly 0 errores. El YAML del workflow se leyó con `@std/yaml`, pero
+      ningún runner de GitHub lo ejecutó.
+    - Para cerrarla: push de `p4/auditoria` y revisar el resultado en la pestaña Actions.
+
 
 - [ ] **T32. Documentación final** [NUCLEO-LANZAMIENTO] (R7, R15.8–15.9, R18.2, R20)
   - Crear `D/metodologia.md` con:

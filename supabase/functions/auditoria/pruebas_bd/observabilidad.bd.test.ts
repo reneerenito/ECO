@@ -13,7 +13,7 @@ import {
   type PlanObra,
 } from "../herramientas/datos_sinteticos.ts";
 import { configDePrueba, depsDePrueba } from "./ayudas/fases.ts";
-import { correrSimulada, llamar, LLAVE } from "./ayudas/corridas.ts";
+import { correrSimulada, llamar } from "./ayudas/corridas.ts";
 import { conectar, SIN_BD, type Sql } from "./ayudas/bd.ts";
 
 const opciones = { ignore: SIN_BD, sanitizeResources: false, sanitizeOps: false };

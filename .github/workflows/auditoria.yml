@@ -1,0 +1,95 @@
+# CI del módulo de auditoría y canarios (Persona 4). Design §18; tasks T31.
+# Corre en cada push o pull request que toque archivos del módulo. No usa secretos: todo es local al runner
+# (Supabase local en Docker, modelo mock, llaves falsas).
+name: auditoria
+
+on:
+  push:
+    paths:
+      - "supabase/functions/auditoria/**"
+      - "supabase/functions/informe/**"
+      - "supabase/functions/_shared/**"
+      - "supabase/migrations/**"
+      - "n8n/auditoria/**"
+      - "docs/openapi.yaml"
+      - "docs/auditoria/**"
+      - ".github/workflows/auditoria.yml"
+  pull_request:
+    paths:
+      - "supabase/functions/auditoria/**"
+      - "supabase/functions/informe/**"
+      - "supabase/migrations/**"
+      - "docs/openapi.yaml"
+      - ".github/workflows/auditoria.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  estatico:
+    name: lint, formato, pruebas sin base y openapi
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Sin ids, correos, nombres ni llaves del seed en el codigo y las migraciones del modulo
+        run: bash supabase/functions/auditoria/herramientas/revisar_datos_fijos.sh
+      - name: deno lint y fmt (auditoria)
+        working-directory: supabase/functions/auditoria
+        run: deno lint && deno fmt --check
+      - name: deno lint y fmt (informe)
+        working-directory: supabase/functions/informe
+        run: deno lint && deno fmt --check
+      - name: Pruebas sin base de datos (auditoria)
+        working-directory: supabase/functions/auditoria
+        run: deno test --allow-env --allow-read --allow-net --allow-run
+      - name: Pruebas sin base de datos (informe)
+        working-directory: supabase/functions/informe
+        run: deno test --allow-env --allow-read --allow-net
+      - name: redocly lint de docs/openapi.yaml
+        run: npx --yes @redocly/cli@2.88.0 lint docs/openapi.yaml
+
+  base_de_datos:
+    name: migraciones idempotentes y pruebas con base de datos
+    runs-on: ubuntu-latest
+    needs: estatico
+    timeout-minutes: 30
+    env:
+      BD_PRUEBAS_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+      - name: Cliente psql 17 (el servidor local es 17; el psql 14 de Ubuntu no lee su catalogo)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Supabase local
+        run: supabase start -x studio,imgproxy,vector,logflare,realtime,mailpit,postgres-meta,supavisor,edge-runtime
+      - name: db reset (migraciones y seed)
+        run: supabase db reset
+      - name: Reaplicar las migraciones del modulo (idempotencia)
+        run: |
+          for f in supabase/migrations/*_auditoria_*.sql; do
+            echo "reaplicando $f"
+            psql "$BD_PRUEBAS_URL" -q -v ON_ERROR_STOP=1 -f "$f"
+          done
+      - name: Pruebas con base de datos (auditoria)
+        working-directory: supabase/functions/auditoria
+        run: deno test --allow-env --allow-read --allow-net --allow-run
+      - name: Pruebas con base de datos (informe)
+        working-directory: supabase/functions/informe
+        run: deno test --allow-env --allow-read --allow-net
