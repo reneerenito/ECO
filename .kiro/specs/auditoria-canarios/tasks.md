@@ -581,11 +581,21 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     `control_positivo`). Para poder tener un mock distinto por modelo, `configMockDe` recibe ahora el `modelo_id` y
     `ejecutar` arma la configuración del mock por modelo. Prueba extra en `mock.test.ts`.
 
-- [ ] **T19. Presupuesto por titular, concurrencia y tasa** [NUCLEO-LANZAMIENTO] (R10.3, R10.8, R12.3–12.4)
+- [x] **T19. Presupuesto por titular, concurrencia y tasa** [NUCLEO-LANZAMIENTO] (R10.3, R10.8, R12.3–12.4)
   - Concurrencia por modelo en `ejecutar`. Pruebas del tope por titular, de `limite_por_minuto` y del
     cierre `abortada_presupuesto`.
   - **Terminado:** en todas las pruebas el gasto real queda ≤ presupuesto y ningún titular pasa su tope.
   - Depende de: T10b, T10d
+  - **Notas de cierre (2026-12-09):** `presupuesto.bd.test.ts` tiene 4 pruebas y en todas verifica que
+    `costo_usd + costo_incierto_usd ≤ presupuesto_max_usd`, que ningún titular gasta más de
+    `pct_max_por_titular · presupuesto` y que la suma de costos de los sondeos coincide con el de la corrida:
+    - tope por titular (0,05 % de 2 USD, dos titulares): cada uno ejecuta algo, quedan sondeos de obra pendientes, los
+      controles se ejecutan todos y la corrida cierra `abortada_presupuesto` con alerta `presupuesto_agotado`;
+    - presupuesto global de 0,003 USD con tokens nulos (se cobra la cota) y una reserva vencida (costo incierto):
+      cierra `abortada_presupuesto` sin pasarse;
+    - `limite_por_minuto = 3`: el lote reserva 3, el siguiente en el mismo minuto 0 y, pasado el minuto, 3 más;
+    - `concurrencia_maxima` 2, 1 y 4: el máximo de llamadas simultáneas medido coincide con el límite.
+    No hizo falta cambiar código: la concurrencia por modelo ya estaba en `ejecutar` (T10b).
 
 - [x] **T26. Corrección de `alta_creador`** [NUCLEO-LANZAMIENTO] (R19)
   - `M/20261210000600_auditoria_alta_creador.sql` y `A/pruebas_bd/alta_creador.bd.test.ts`.
