@@ -570,10 +570,16 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     Cubren 429 con `Retry-After` corto y largo, 5xx, 408, timeout, 4xx sin reintento y formato inválido.
   - Depende de: T8, T10b
 
-- [ ] **T18. Modelo caído no invalida a los demás** [NUCLEO-LANZAMIENTO] (R11.7, R12.5)
+- [x] **T18. Modelo caído no invalida a los demás** [NUCLEO-LANZAMIENTO] (R11.7, R12.5)
   - Prueba BD en modo `simulado` con dos modelos mock, uno que siempre falla.
   - **Terminado:** la corrida cierra `parcial` y el modelo que funciona tiene niveles válidos.
   - Depende de: T17, T10d
+  - **Notas de cierre (2026-12-09):** `modelo_caido.bd.test.ts` (1 prueba) corre una corrida simulada por la API con
+    dos modelos mock y 3 obras: el mock caído (`ConfigMock.falla = 'http_5xx'`) deja todos sus sondeos en `error`
+    con `reintentos = 3` y costo 0; el sano los deja `ok`. La corrida cierra `parcial` con alerta `corrida_parcial`;
+    el modelo sano tiene `evidencia` en sus 3 pruebas y el caído `invalido` (su control positivo falló, con alerta
+    `control_positivo`). Para poder tener un mock distinto por modelo, `configMockDe` recibe ahora el `modelo_id` y
+    `ejecutar` arma la configuración del mock por modelo. Prueba extra en `mock.test.ts`.
 
 - [ ] **T19. Presupuesto por titular, concurrencia y tasa** [NUCLEO-LANZAMIENTO] (R10.3, R10.8, R12.3–12.4)
   - Concurrencia por modelo en `ejecutar`. Pruebas del tope por titular, de `limite_por_minuto` y del

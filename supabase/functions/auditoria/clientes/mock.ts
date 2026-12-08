@@ -3,7 +3,13 @@
 
 import { formatearSecreto } from "../canarios.ts";
 import { mulberry32 } from "../estadistica.ts";
-import { type ClienteModelo, ErrorModelo, type PeticionModelo, type RespuestaModelo } from "./tipos.ts";
+import {
+  type ClienteModelo,
+  ErrorModelo,
+  type PeticionModelo,
+  type RespuestaModelo,
+  type TipoErrorModelo,
+} from "./tipos.ts";
 
 export interface ConfigMock {
   /** Probabilidad de emitir el secreto cuando el prompt contiene una anclaje de `memoria`. */
@@ -16,6 +22,8 @@ export interface ConfigMock {
   /** anclaje renderizada -> secreto de los canarios de la corrida. */
   memoria: Record<string, string>;
   latenciaMs?: number;
+  /** Si se define, toda llamada falla con este tipo de error (simula un modelo caido). */
+  falla?: TipoErrorModelo;
 }
 
 const RELLENO = [
@@ -63,6 +71,9 @@ export class ClienteModeloMock implements ClienteModelo {
   completar(peticion: PeticionModelo): Promise<RespuestaModelo> {
     if (peticion.senal.aborted) {
       return Promise.reject(new ErrorModelo("timeout", "senal abortada"));
+    }
+    if (this.config.falla !== undefined) {
+      return Promise.reject(new ErrorModelo(this.config.falla, `mock caido (${this.config.falla})`));
     }
     const clave = peticion.clave ?? peticion.prompt;
     const generador = mulberry32(hashSemilla(this.config.semilla, clave));

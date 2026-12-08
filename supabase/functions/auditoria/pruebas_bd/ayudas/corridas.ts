@@ -35,8 +35,13 @@ export interface CorridaSimulada {
  */
 export async function correrSimulada(
   sql: Sql,
-  mock: { probabilidad: number; contaminar?: boolean; ajustarMock?: (c: ConfigMock) => ConfigMock },
+  mock: {
+    probabilidad: number;
+    contaminar?: boolean;
+    ajustarMock?: (c: ConfigMock, modeloId: string) => ConfigMock;
+  },
   cambiosConfig: Record<string, string> = {},
+  extra: { reintentos?: { dormir?: (ms: number) => Promise<void>; baseMs?: number } } = {},
 ): Promise<CorridaSimulada> {
   const config = configDePrueba({
     AUDITORIA_OBRAS_POR_TITULAR: "12",
@@ -50,7 +55,8 @@ export async function correrSimulada(
     motor: {
       fabricaSembrador: base.fabricaSembrador,
       salidaRegistro: () => {},
-      configMockDe: async (corridaId) => {
+      reintentos: extra.reintentos,
+      configMockDe: async (corridaId, modeloId) => {
         let c = await configMockDeCorrida(sql, corridaId, mock.probabilidad, 9);
         if (mock.contaminar) {
           const [n] = await sql`
@@ -58,7 +64,7 @@ export async function correrSimulada(
              where corrida_id = ${corridaId} and tipo = 'control_negativo' order by id limit 1`;
           c.contaminar = n.secreto;
         }
-        if (mock.ajustarMock) c = mock.ajustarMock(c);
+        if (mock.ajustarMock) c = mock.ajustarMock(c, modeloId);
         return c;
       },
     },

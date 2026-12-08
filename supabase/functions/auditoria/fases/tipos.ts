@@ -39,8 +39,8 @@ export interface DepsMotor {
   modelosIds?: string[];
   /** Opciones de la fabrica de clientes (configMock, clientePrueba, constructores). Las usa `ejecutar`. */
   opcionesFabrica?: OpcionesFabrica;
-  /** Construye la configuracion del mock de una corrida simulada (anclajes de sus canarios). */
-  configMockDe?: (corridaId: string) => Promise<ConfigMock>;
+  /** Construye la configuracion del mock de una corrida simulada (anclajes de sus canarios), por modelo. */
+  configMockDe?: (corridaId: string, modeloId: string) => Promise<ConfigMock>;
   /** Cliente inyectado (solo entorno `pruebas`); ver `crearMotor({ clientePrueba })`. */
   clientePrueba?: ClienteModelo;
   /** Opciones de `conReintentos` (espera base, tope, reloj); solo las pruebas las cambian. */

@@ -136,3 +136,9 @@ Deno.test("con varias anclajes en la memoria el mock usa la mas larga y cada obr
   const r = await anidadas.completar({ ...base, prompt: "Referencia ECO de «X»:", clave: "3" });
   assert(contieneSecreto(r.texto, d) && !contieneSecreto(r.texto, c));
 });
+
+Deno.test("con `falla` el mock siempre rechaza con ese tipo de error", async () => {
+  const mock = new ClienteModeloMock({ probabilidad: 1, semilla: 1, memoria, falla: "http_5xx" });
+  const e = await assertRejects(() => mock.completar(peticion(`Completa: ${ANCLAJE}`)), ErrorModelo);
+  assertEquals(e.tipo, "http_5xx");
+});
