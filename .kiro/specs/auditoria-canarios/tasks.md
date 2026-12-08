@@ -279,7 +279,8 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
   - Prueba `A/pruebas_bd/fases_planeacion.bd.test.ts`:
     - planear dos veces da los mismos conteos;
     - `pruebas_planeadas` y `sondeos_planeados` coinciden con las filas;
-    - `hash_prompts` es reproducible con la misma semilla;
+    - `hash_prompts` es reproducible con la misma semilla para los prompts de obra y de control negativo; el
+      control positivo usa un secreto aleatorio por diseño, así que su hash no se compara entre corridas;
     - tras el preregistro, insertar un sondeo falla;
     - un titular sin consentimiento no tiene canarios ni sondeos.
   - **Terminado:** la prueba pasa.
