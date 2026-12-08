@@ -255,3 +255,50 @@ Deno.test({
     }
   },
 });
+
+Deno.test({
+  name:
+    "T35: GET /auditoria/corridas/{id}/metricas con llave devuelve las metricas por modelo; sin llave 401",
+  ...opciones,
+  fn: async () => {
+    const sql = conectar();
+    const habiaMock = await modeloMock(sql);
+    const datos = await insertarPlan(sql, [{
+      nombre: "Titular endpoint metricas",
+      obras: [obra(6, "zeta")],
+    }]);
+    let corridaId = "";
+    try {
+      const c = await correrSimulada(sql, { probabilidad: 1 });
+      corridaId = c.id;
+      const h = manejadorAuditoria(sql);
+      const r = await llamar(h, "GET", `/auditoria/corridas/${corridaId}/metricas`);
+      assertEquals(r.status, 200);
+      assertEquals(r.cuerpo.corrida_id, corridaId);
+      const modelos = r.cuerpo.modelos as Record<string, unknown>[];
+      assertEquals(modelos.length, 1);
+      assertEquals(modelos[0].modelo, "eco-mock/mock-1");
+      const [s] = await sql`select count(*)::int as n, coalesce(sum(costo_usd), 0)::float as costo
+                              from auditoria_sondeos where corrida_id = ${corridaId}`;
+      const conteos = modelos[0].sondeos as Record<string, number>;
+      assertEquals([conteos.total, conteos.ok], [s.n, s.n]);
+      assertEquals(modelos[0].costo_usd, s.costo);
+      assertEquals(modelos[0].errores_por_tipo, {});
+
+      const sinLlave = await h(
+        new Request(`http://localhost/functions/v1/auditoria/corridas/${corridaId}/metricas`),
+      );
+      assertEquals(sinLlave.status, 401);
+      assertEquals(
+        (await llamar(h, "GET", `/auditoria/corridas/${crypto.randomUUID()}/metricas`)).status,
+        404,
+      );
+      assertEquals((await llamar(h, "GET", "/auditoria/corridas/x/metricas")).status, 400);
+    } finally {
+      if (corridaId !== "") await sql`delete from auditoria_corridas where id = ${corridaId}`;
+      await borrarInsertados(sql, datos);
+      if (!habiaMock) await sql`delete from auditoria_modelos where proveedor = 'eco-mock'`;
+      await sql.end();
+    }
+  },
+});

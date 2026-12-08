@@ -106,6 +106,36 @@ export function crearManejador(deps: DepsServidor): (req: Request) => Promise<Re
         return json(await detalleCorrida(deps.sql, idValido(m[1])));
       }
 
+      m = ruta.match(/^\/corridas\/([^/]+)\/metricas$/);
+      if (req.method === "GET" && m) {
+        // T35 [EXTENSION]: lectura de la vista auditoria_metricas (solo service_role) por corrida
+        const id = idValido(m[1]);
+        await detalleCorrida(deps.sql, id); // 404 si no existe
+        const filas = await deps.sql`
+          select * from auditoria_metricas where corrida_id = ${id}::uuid order by proveedor, id_modelo`;
+        const modelos: Record<string, unknown>[] = [];
+        for (const f of filas) {
+          modelos.push({
+            modelo_id: f.modelo_id,
+            modelo: `${f.proveedor}/${f.id_modelo}`,
+            sondeos: {
+              total: Number(f.sondeos),
+              pendiente: Number(f.sondeos_pendiente),
+              reservado: Number(f.sondeos_reservado),
+              ok: Number(f.sondeos_ok),
+              error: Number(f.sondeos_error),
+              omitido: Number(f.sondeos_omitido),
+              cancelado: Number(f.sondeos_cancelado),
+            },
+            costo_usd: Number(f.costo_usd),
+            latencia_p50_ms: f.latencia_p50_ms === null ? null : Number(f.latencia_p50_ms),
+            latencia_p95_ms: f.latencia_p95_ms === null ? null : Number(f.latencia_p95_ms),
+            errores_por_tipo: f.errores_por_tipo,
+          });
+        }
+        return json({ corrida_id: id, modelos });
+      }
+
       m = ruta.match(/^\/corridas\/([^/]+)\/cancelar$/);
       if (req.method === "POST" && m) {
         const id = idValido(m[1]);

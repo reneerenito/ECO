@@ -919,9 +919,15 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
       de 5). `D/contexto-para-p3.md` marca el endpoint como implementado.
     - Resultado: auditoría 261 pruebas OK, informe 2 OK, P1 y P2 22 OK.
 
-- [ ] **T35. Endpoint de métricas** [EXTENSION] (R14.4)
+- [x] **T35. Endpoint de métricas** [EXTENSION] (R14.4)
   - **Terminado:** la prueba con llave pasa.
   - Depende de: T21
+  - **Notas de cierre (2026-12-10):** `GET /auditoria/corridas/{id}/metricas` con `x-eco-ingesta-key` lee
+    `auditoria_metricas` (T21) y devuelve `{corrida_id, modelos: [{modelo_id, modelo, sondeos {total, pendiente,
+    reservado, ok, error, omitido, cancelado}, costo_usd, latencia_p50_ms, latencia_p95_ms, errores_por_tipo}]}`.
+    Responde 401 sin llave, 404 si la corrida no existe y 400 si el id no es UUID. La prueba está en
+    `pruebas_bd/observabilidad.bd.test.ts` (4.ª prueba): con llave, conteos y costo coinciden con `auditoria_sondeos`.
+    Resultado: auditoría 262 pruebas OK, informe 2 OK, P1 y P2 22 OK.
 
 ## FUTURO (solo se documenta en `D/metodologia.md` y `D/limites-conocidos.md`)
 
