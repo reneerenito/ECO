@@ -8,6 +8,8 @@ import type { ClienteModelo } from "../clientes/tipos.ts";
 import type { OpcionesFabrica } from "../clientes/fabrica.ts";
 
 export const LOTE_TITULARES_PLANEAR = 50;
+export const LOTE_PRUEBAS_EVALUAR = 500;
+export const LOTE_RANGOS_HOLM = 2000;
 
 /** Fila de `auditoria_corridas` con los tipos de TypeScript (numeric y bigint llegan como texto). */
 export interface FilaCorrida {
@@ -45,6 +47,8 @@ export interface DepsMotor {
     aleatorio?: () => number;
     dormir?: (ms: number) => Promise<void>;
   };
+  /** Rangos de Holm por lote (por defecto LOTE_RANGOS_HOLM); solo las pruebas lo cambian. */
+  loteHolm?: number;
   /** Salida de logs; por defecto console.log. */
   salidaRegistro?: (linea: string) => void;
 }
@@ -64,6 +68,8 @@ export interface ResultadoFase {
   terminada: boolean;
   /** Cursor para el siguiente lote de la misma fase (null si termino o no usa cursor). */
   cursor: string | null;
+  /** Cursor con el que arranca la fase siguiente (p. ej. `holm_ordenar` deja '0' para `holm_ajustar`). */
+  cursorSiguiente?: string | null;
   /** Unidades de trabajo que faltan en esta fase. */
   pendientes: number;
   /** Contadores del lote, para el log. */

@@ -12,6 +12,9 @@ import { faseSembrar } from "./sembrar.ts";
 import { faseEjecutar } from "./ejecutar.ts";
 import { fasePlanear } from "./planear.ts";
 import { fasePreregistrar } from "./preregistrar.ts";
+import { faseValidar } from "./validar.ts";
+import { faseEvaluar } from "./evaluar.ts";
+import { faseHolmAjustar, faseHolmOrdenar } from "./holm.ts";
 import {
   type ContextoFase,
   type DepsMotor,
@@ -21,8 +24,17 @@ import {
   type ResultadoFase,
 } from "./tipos.ts";
 
-/** Fases implementadas, por nombre. Las siguientes tareas agregan `validar`, `evaluar`, etc. */
-export const FASES: Fase[] = [faseSembrar, fasePlanear, fasePreregistrar, faseEjecutar];
+/** Fases implementadas, por nombre. Las siguientes tareas agregan `resumir`, `cerrar` y `publicar`. */
+export const FASES: Fase[] = [
+  faseSembrar,
+  fasePlanear,
+  fasePreregistrar,
+  faseEjecutar,
+  faseValidar,
+  faseEvaluar,
+  faseHolmOrdenar,
+  faseHolmAjustar,
+];
 
 const ESTADOS_FINALES = ["completada", "parcial", "abortada_presupuesto", "fallida", "cancelada"];
 
@@ -82,7 +94,9 @@ async function guardarAvance(
 ): Promise<void> {
   const filas = resultado.terminada
     ? await ejecutor`
-        update auditoria_corridas set fase = ${fase.siguiente}, cursor_fase = null
+        update auditoria_corridas set fase = ${fase.siguiente}, cursor_fase = ${
+      resultado.cursorSiguiente ?? null
+    }
          where id = ${corridaId}::uuid and lote_activo_id = ${loteId}::uuid
         returning id`
     : await ejecutor`

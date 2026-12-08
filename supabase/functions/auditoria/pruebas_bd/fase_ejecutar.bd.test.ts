@@ -1,19 +1,12 @@
 // T10b · Fase ejecutar con reservas y presupuesto global (design §8.4, §8.5, §9.2, §9.3).
 // Requiere BD_PRUEBAS_URL; sin ella se salta (salvo la prueba de la regla de clientePrueba).
 import { assert, assertEquals, assertNotEquals, assertThrows } from "@std/assert";
-import {
-  ErrorConfiguracion,
-  ErrorModelo,
-  type PeticionModelo,
-  type RespuestaModelo,
-} from "../clientes/tipos.ts";
-import type { ClienteModelo } from "../clientes/tipos.ts";
+import { ErrorConfiguracion, ErrorModelo, type PeticionModelo } from "../clientes/tipos.ts";
 import { cargarCatalogo } from "../bd.ts";
 import { faseEjecutar } from "../fases/ejecutar.ts";
 import { crearMotor, filaACorrida } from "../fases/motor.ts";
 import type { ContextoFase, DepsMotor } from "../fases/tipos.ts";
 import {
-  avanzarHasta,
   borrarEscenarioFases,
   configDePrueba,
   crearEscenarioFases,
@@ -21,48 +14,15 @@ import {
   type EscenarioFases,
 } from "./ayudas/fases.ts";
 import { conectar, SIN_BD, type Sql } from "./ayudas/bd.ts";
+import {
+  depsConCliente,
+  ejecutarTodo,
+  prepararEjecucion,
+  Registrador,
+  respuestaOk,
+} from "./ayudas/clientes.ts";
 
 const opciones = { ignore: SIN_BD, sanitizeResources: false, sanitizeOps: false };
-
-type Respuesta = (p: PeticionModelo, llamada: number) => RespuestaModelo | Promise<RespuestaModelo>;
-
-/** Cliente de prueba que registra cada peticion y responde con la funcion dada. */
-class Registrador implements ClienteModelo {
-  peticiones: PeticionModelo[] = [];
-  llamadasPorClave = new Map<string, number>();
-  constructor(private responder: Respuesta = () => respuestaOk()) {}
-  async completar(p: PeticionModelo): Promise<RespuestaModelo> {
-    this.peticiones.push(p);
-    const n = (this.llamadasPorClave.get(p.clave ?? "") ?? 0) + 1;
-    this.llamadasPorClave.set(p.clave ?? "", n);
-    return await this.responder(p, n);
-  }
-}
-
-function respuestaOk(sobre: Partial<RespuestaModelo> = {}): RespuestaModelo {
-  return {
-    texto: "No tengo informacion verificable sobre esa referencia.",
-    idModeloRespuesta: "modelo-prueba-1",
-    tokensEntrada: 100,
-    tokensSalida: 50,
-    latenciaMs: 5,
-    ...sobre,
-  };
-}
-
-function depsConCliente(
-  sql: Sql,
-  e: EscenarioFases,
-  cliente: ClienteModelo,
-  cambios: Record<string, string> = {},
-) {
-  const deps: DepsMotor = {
-    ...depsDePrueba(sql, e.modeloId, configDePrueba(cambios)),
-    clientePrueba: cliente,
-    reintentos: { dormir: () => Promise.resolve(), baseMs: 1, topeMs: 20_000 },
-  };
-  return deps;
-}
 
 async function contextoDeLote(sql: Sql, e: EscenarioFases, deps: DepsMotor): Promise<ContextoFase> {
   const [fila] = await sql`select * from auditoria_corridas where id = ${e.corridaId}`;
@@ -74,20 +34,6 @@ async function contextoDeLote(sql: Sql, e: EscenarioFases, deps: DepsMotor): Pro
     loteId: crypto.randomUUID(),
     catalogo: await cargarCatalogo(sql),
   };
-}
-
-/** Avanza lotes de `ejecutar` hasta que la corrida pase a `validar` (maximo 30 lotes). */
-async function ejecutarTodo(deps: DepsMotor, corridaId: string): Promise<number> {
-  const motor = crearMotor(deps);
-  for (let lotes = 1; lotes <= 30; lotes++) {
-    const r = await motor.avanzar(corridaId);
-    if (r.faseTerminada) return lotes;
-  }
-  throw new Error("ejecutar no termino en 30 lotes");
-}
-
-async function prepararEjecucion(sql: Sql, deps: DepsMotor, e: EscenarioFases): Promise<void> {
-  await avanzarHasta(crearMotor(deps), e.corridaId, sql, "ejecutar");
 }
 
 Deno.test("crearMotor rechaza un clientePrueba fuera del entorno pruebas", () => {

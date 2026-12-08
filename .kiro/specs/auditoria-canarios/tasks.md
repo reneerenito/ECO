@@ -335,7 +335,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     - Cuidado con `jsonb` en `postgres.js`: `${JSON.stringify(x)}::jsonb` codifica dos veces; se usa
       `::text::jsonb`.
 
-- [ ] **T10c. Fases validar, evaluar, holm_ordenar y holm_ajustar** [NUCLEO-DEMO] (R2.3–2.6, R5.2–5.6)
+- [x] **T10c. Fases validar, evaluar, holm_ordenar y holm_ajustar** [NUCLEO-DEMO] (R2.3–2.6, R5.2–5.6)
   - `A/fases/validar.ts`, `A/fases/evaluar.ts` y `A/fases/holm.ts`.
   - Prueba `A/pruebas_bd/fases_evaluacion.bd.test.ts`:
     - un control positivo fallido o un control negativo detectado invalida solo a ese modelo;
@@ -345,6 +345,15 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     - las pruebas no evaluadas quedan con p = 1.
   - **Terminado:** la prueba pasa.
   - Depende de: T10b
+  - **Notas de cierre (2026-12-09):**
+    - `fases_evaluacion.bd.test.ts` tiene 5 pruebas (el Holm de 300 corre en un lote y en lotes de 50).
+    - La validez de un modelo no tiene columna: `validar` crea las alertas `control_positivo` y
+      `control_negativo` (una por modelo) y `evaluar` la recalcula de los sondeos con `validezDeModelos`.
+      Un control positivo que no terminó `ok` (error, pendiente u omitido) invalida al modelo.
+    - Decisión conservadora: las pruebas de un modelo inválido y las sin sondeos `ok` conservan
+      `log_p_crudo = 0` (p = 1), aunque `n_sondeos` y `k_detecciones` sí se guardan. Así no inflan ni
+      desplazan a las demás en la familia de Holm. El nivel `invalido` lo asigna `resumir` (T10d).
+    - `holm_ordenar` deja `cursor_fase = '0'` para `holm_ajustar` con `ResultadoFase.cursorSiguiente`.
 
 - [ ] **T10d. Fases resumir, cerrar y publicar, y endpoints de `auditoria`** [NUCLEO-DEMO] (R4, R7.2, R12.1, R12.5, R13.1–13.2, R13.5)
   - `A/fases/resumir.ts`: niveles y conteos.
