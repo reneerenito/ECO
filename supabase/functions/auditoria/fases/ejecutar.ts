@@ -265,7 +265,7 @@ export const faseEjecutar: Fase = {
           if (await guardar(ctx, s.id, datosError("configuracion"))) contadores.error++;
           return;
         }
-        if (objetivo === undefined && s.tipo !== "control_negativo") {
+        if (objetivo === undefined && s.tipo !== "control_negativo" && s.tipo !== "continuacion") {
           // el canario se retiro entre planear y ejecutar: no se llama al modelo
           if (await guardar(ctx, s.id, datosError("sin_objetivo"))) contadores.error++;
           return;

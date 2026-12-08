@@ -864,11 +864,38 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
 
 ## Bloque EXTENSION
 
-- [ ] **T33. Prueba difusa** [EXTENSION] (R5.10–5.11)
+- [x] **T33. Prueba difusa** [EXTENSION] (R5.10–5.11)
   - Sondeo `continuacion` solo en reglas de `AUDITORIA_PREFIJO_REGLAS`, p-valor por permutación y tope
     `indicio` con N < 99.
   - **Terminado:** pasan las pruebas unitarias y el Monte Carlo de la prueba difusa.
   - Depende de: T10c, T27
+  - **Notas de cierre (2026-12-10):**
+    - `difusa.ts` (funciones puras): normalización de palabras, LCS de palabras, similitud = LCS / palabras de la
+      continuación, p por permutación `(1 + #{nulo ≥ obs}) / (1 + N)`, resolución `1/(1+N)` y
+      `dividirParaContinuacion` (inicio de hasta `AUDITORIA_MAX_PREFIJO_CARACTERES`, nunca más de la mitad del
+      fragmento; continuación de 400 caracteres; las dos en límite de palabra y con 8 palabras como mínimo).
+    - La extensión va apagada por defecto: `AUDITORIA_PRUEBA_DIFUSA=false`. Con `true`, `planear` crea una prueba
+      `difusa` y un sondeo `continuacion` por obra con regla en `AUDITORIA_PREFIJO_REGLAS` (D8), sobre el primer
+      fragmento sin canario que se pueda dividir. El inicio se envía con la plantilla nueva `prompt.continuacion`
+      (`M/20261210001400_auditoria_plantilla_continuacion.sql`).
+    - `evaluar` compara la respuesta con la continuación real y con `AUDITORIA_DIFUSA_NULOS` (99 por defecto)
+      continuaciones de otras obras del mismo idioma, elegidas con la semilla de la corrida. Esas continuaciones no se
+      envían a nadie. Guarda `similitud`, `resolucion_minima`, n = 1 y k = 0.
+    - `nivelDe` suma `difusa` (`indicio` solo exige p crudo ≤ alfa) y aplica `difusaLimitada` si N < 99. Además
+      compara con una tolerancia de 1e-9 sobre ln(alfa), porque Postgres devuelve los logaritmos con 15 cifras y p =
+      1/100 quedaba por encima de ln(0,01).
+    - `VERSION_METODOLOGIA` pasa a `1.2.0` y `hash_configuracion` incluye `pruebaDifusa` y `difusaNulos`.
+    - Pruebas: `pruebas/difusa.test.ts` (9, de ellas 3 Monte Carlo con semilla). Bajo H0, con N = 99 y 1500 ensayos,
+      la tasa de p ≤ 0,05 no supera alfa más allá del azar (cola al 99 %). Bajo H1, con un 30 % de palabras perdidas,
+      la potencia es ≥ 0,95. Con N = 20, p mínimo = 1/21 y el nivel máximo es `indicio`.
+    - `pruebas_bd/difusa.bd.test.ts` (2): con 105 obras nulas y N = 99, la continuación reproducida da similitud 1,
+      p = 1/100, Holm > alfa y nivel `indicio`; la obra de pago no recibe `continuacion` y el prompt no lleva la
+      continuación ni secretos. Con N = 20, resolución 1/21 y `sin_hallazgos` si el modelo no reproduce. Con la
+      extensión apagada no hay pruebas difusas ni sondeos `continuacion`.
+    - Límite: el p-valor es aproximado, porque las continuaciones de otras obras no son intercambiables en sentido
+      estricto (va a `metodologia.md` y `limites-conocidos.md`).
+    - Resultado: auditoría 260 pruebas OK, informe 2 OK, P1 y P2 22 OK.
+
 - [ ] **T34. Modo `publicado`** [EXTENSION] (R1.13)
   - Nota de instrucciones y `GET /auditoria/canarios/nota/{obra}` con el JWT del dueño.
   - **Terminado:** en la prueba, el dueño obtiene la nota y otro titular recibe 403. El endpoint figura

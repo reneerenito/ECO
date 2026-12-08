@@ -20,6 +20,10 @@ export interface ConfigAuditoria {
   maxRespuestaCaracteres: number;
   maxTokens: number;
   retencionDias: number;
+  /** Prueba difusa [EXTENSION]: sondeos `continuacion` en obras de AUDITORIA_PREFIJO_REGLAS. Por defecto false. */
+  pruebaDifusa: boolean;
+  /** N de continuaciones nulas de la prueba difusa (por defecto 99). */
+  difusaNulos: number;
   loteMaxSondeos: number;
   loteMaxSegundos: number;
   reservaSegundos: number;
@@ -95,6 +99,8 @@ function nombresOpcionales(): string[] {
     "AUDITORIA_MAX_RESPUESTA_CARACTERES",
     "AUDITORIA_MAX_TOKENS",
     "AUDITORIA_RETENCION_DIAS",
+    "AUDITORIA_PRUEBA_DIFUSA",
+    "AUDITORIA_DIFUSA_NULOS",
     "AUDITORIA_LOTE_MAX_SONDEOS",
     "AUDITORIA_LOTE_MAX_SEGUNDOS",
     "AUDITORIA_RESERVA_SEGUNDOS",
@@ -257,6 +263,8 @@ export function validarConfig(env: Entorno): ResultadoConfig {
     maxRespuestaCaracteres: l.numero("AUDITORIA_MAX_RESPUESTA_CARACTERES", 2000, 16, 1_000_000, true),
     maxTokens: l.numero("AUDITORIA_MAX_TOKENS", 200, 1, 100_000, true),
     retencionDias: l.numero("AUDITORIA_RETENCION_DIAS", 90, 1, 36_500, true),
+    pruebaDifusa: l.booleano("AUDITORIA_PRUEBA_DIFUSA", false),
+    difusaNulos: l.numero("AUDITORIA_DIFUSA_NULOS", 99, 1, 9999, true),
     loteMaxSondeos: l.numero("AUDITORIA_LOTE_MAX_SONDEOS", 20, 1, 10_000, true),
     loteMaxSegundos: l.numero("AUDITORIA_LOTE_MAX_SEGUNDOS", 45, 1, 3600, true),
     reservaSegundos: l.numero("AUDITORIA_RESERVA_SEGUNDOS", 120, 1, 86_400, true),

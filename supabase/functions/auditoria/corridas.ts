@@ -151,6 +151,8 @@ export async function hashConfiguracion(
     maxRespuestaCaracteres: config.maxRespuestaCaracteres,
     maxTokens: config.maxTokens,
     prefijoReglas: config.prefijoReglas,
+    pruebaDifusa: config.pruebaDifusa,
+    difusaNulos: config.difusaNulos,
     consentimiento: config.consentimientoPorDefecto,
     idiomaPorDefecto: config.idiomaPorDefecto,
     plantillas: versiones,

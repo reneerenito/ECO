@@ -20,6 +20,7 @@ const PATRON_SECRETO = /[0-9A-Z]{4}(-[0-9A-Z]{4}){3}/;
 const MIGRACIONES = [
   "20261210000400_auditoria_plantillas_datos.sql",
   "20261210000800_auditoria_plantillas_anclaje_v2.sql",
+  "20261210001400_auditoria_plantilla_continuacion.sql",
 ].map((n) => new URL(`../../../migrations/${n}`, import.meta.url));
 
 /** Marcadores permitidos por clave (documentados en el encabezado de la migración). */
@@ -38,6 +39,7 @@ const MARCADORES: Record<string, string[]> = {
   "correo.cuerpo": ["resumen", "modo", "nivel", "limites", "enlace_panel", "baja"],
   "correo.baja": ["enlace_baja"],
   "nota.publicado": ["titulo", "canario"],
+  "prompt.continuacion": ["fragmento"],
 };
 for (const clave of CLAVES_LIMITE) MARCADORES[clave] = [];
 

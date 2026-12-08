@@ -134,5 +134,5 @@ Deno.test("nivelDe sigue el orden de design 6.4", () => {
 });
 
 Deno.test("VERSION_METODOLOGIA", () => {
-  assertEquals(VERSION_METODOLOGIA, "1.1.0");
+  assertEquals(VERSION_METODOLOGIA, "1.2.0");
 });

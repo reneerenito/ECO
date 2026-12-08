@@ -1,6 +1,7 @@
 // Fase `resumir` (design §6.4, §8.5; R5.6). Asigna el nivel de cada prueba (hasta 500 por lote, cursor = id)
 // y, en el ultimo lote, crea la alerta `costo_alto` una sola vez si el gasto cruzo AUDITORIA_PCT_ALERTA_COSTO.
 import { nivelDe } from "../estadistica.ts";
+import { N_MINIMO_DIFUSA, resolucionMinima } from "../difusa.ts";
 import { registrar } from "../registro.ts";
 import type { ContextoFase, Fase, ResultadoFase } from "./tipos.ts";
 import { LOTE_PRUEBAS_EVALUAR, UUID_NULO } from "./tipos.ts";
@@ -18,7 +19,7 @@ export const faseResumir: Fase = {
       if (!validez[i].positivoValido || !validez[i].negativosLimpios) invalidos.add(validez[i].modeloId);
     }
     const pruebas = await ctx.sql`
-      select id, modelo_id, n_sondeos, k_detecciones, log_p_crudo, log_p_ajustado
+      select id, modelo_id, prueba, resolucion_minima, n_sondeos, k_detecciones, log_p_crudo, log_p_ajustado
         from auditoria_resultados
        where corrida_id = ${ctx.corrida.id}::uuid and id > ${cursor}::uuid
        order by id limit ${LOTE_PRUEBAS_EVALUAR}`;
@@ -34,6 +35,11 @@ export const faseResumir: Fase = {
         logPCrudo: Number(p.log_p_crudo),
         logPAjustado: p.log_p_ajustado === null ? 0 : Number(p.log_p_ajustado),
         alfa: ctx.corrida.alfa,
+        difusa: p.prueba === "difusa",
+        // resolucion_minima = 1/(1+N): N < 99 si es mayor que 1/100
+        difusaLimitada: p.prueba === "difusa" &&
+          (p.resolucion_minima === null ||
+            Number(p.resolucion_minima) > resolucionMinima(N_MINIMO_DIFUSA) + 1e-12),
       });
       conteo[nivel] = (conteo[nivel] ?? 0) + 1;
       await ctx.sql`update auditoria_resultados set nivel = ${nivel} where id = ${ultimo}::uuid`;

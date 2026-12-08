@@ -1,7 +1,7 @@
 // Motor estadistico de la auditoria (design §6). Funciones puras: sin red, sin base de datos.
 // Todos los bucles son explicitos.
 
-export const VERSION_METODOLOGIA = "1.1.0";
+export const VERSION_METODOLOGIA = "1.2.0";
 
 export const BITS_SECRETO = 80;
 export const LARGO_SECRETO = 16;
@@ -192,9 +192,14 @@ export interface EntradaNivel {
   logPCrudo: number;
   logPAjustado: number;
   alfa: number;
-  /** Prueba difusa con resolucion limitada (N < 99). */
+  /** Prueba difusa: `indicio` solo exige p crudo <= alfa (no hay detecciones exactas, k = 0). */
+  difusa?: boolean;
+  /** Prueba difusa con resolucion limitada (N < 99): nunca `evidencia`. */
   difusaLimitada?: boolean;
 }
+
+/** Margen sobre ln(alfa) al comparar p-valores leidos de la base. */
+export const TOLERANCIA_LOG = 1e-9;
 
 /** Nivel segun la tabla de design §6.4, en ese orden. */
 export function nivelDe(entrada: EntradaNivel): NivelResultado {
@@ -204,11 +209,13 @@ export function nivelDe(entrada: EntradaNivel): NivelResultado {
   if (entrada.n === 0) {
     return "no_evaluado";
   }
-  const logAlfa = Math.log(entrada.alfa);
+  // tolerancia por el redondeo de los logaritmos guardados en Postgres (double precision se lee con 15 cifras):
+  // sin ella, p = alfa exacto (por ejemplo p = 1/100 en la prueba difusa con alfa 0.01) quedaria por encima.
+  const logAlfa = Math.log(entrada.alfa) + TOLERANCIA_LOG;
   if (!entrada.difusaLimitada && entrada.logPAjustado <= logAlfa) {
     return "evidencia";
   }
-  if (entrada.logPCrudo <= logAlfa && (entrada.difusaLimitada || entrada.k >= 1)) {
+  if (entrada.logPCrudo <= logAlfa && (entrada.difusa || entrada.difusaLimitada || entrada.k >= 1)) {
     return "indicio";
   }
   return "sin_hallazgos";

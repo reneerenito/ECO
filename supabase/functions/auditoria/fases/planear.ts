@@ -13,6 +13,7 @@ import {
   cotaUsd,
   hashPrompt,
   type PromptConstruido,
+  promptContinuacion,
   promptControlNegativo,
   promptControlPositivo,
   promptPrefijo,
@@ -27,6 +28,7 @@ import {
   tiposDeSondeo,
 } from "../seleccion.ts";
 import { VERSION_METODOLOGIA } from "../estadistica.ts";
+import { dividirParaContinuacion } from "../difusa.ts";
 import type { ContextoFase, Fase, ResultadoFase } from "./tipos.ts";
 import { LOTE_TITULARES_PLANEAR, UUID_NULO } from "./tipos.ts";
 
@@ -163,6 +165,29 @@ async function contenidoParaPrefijo(ctx: ContextoFase, obraId: string): Promise<
   return mediano ? (mediano.contenido as string) : null;
 }
 
+/**
+ * Fragmento para la prueba difusa: el primero por `orden` que no lleva el canario activo de la obra y que se puede
+ * dividir en inicio y continuacion. Determinista: la fase `evaluar` lo vuelve a elegir igual.
+ */
+export async function fragmentoParaContinuacion(
+  sql: Ejecutor,
+  obraId: string,
+  maxInicio: number,
+): Promise<{ fragmentoId: number; inicio: string; continuacion: string } | null> {
+  const filas = await sql`
+    select f.id, f.contenido from fragmentos f
+     where f.obra_id = ${obraId}::uuid
+       and f.id not in (select c.fragmento_id from auditoria_canarios c
+                         where c.obra_id = ${obraId}::uuid and c.tipo = 'real' and c.retirado_en is null
+                           and c.fragmento_id is not null)
+     order by f.orden, f.id`;
+  for (let i = 0; i < filas.length; i++) {
+    const partes = dividirParaContinuacion(filas[i].contenido as string, maxInicio);
+    if (partes !== null) return { fragmentoId: Number(filas[i].id), ...partes };
+  }
+  return null;
+}
+
 async function planearTitular(
   ctx: ContextoFase,
   creadorId: string,
@@ -230,6 +255,44 @@ async function planearTitular(
           promptRecuerdo(ctxPrompts, { id: obra.id, anclaje, titulo: obra.titulo, idioma: obra.idioma }),
         );
       }
+    }
+    // prueba difusa [EXTENSION]: un sondeo `continuacion` por modelo, en su propia prueba de la familia
+    let promptDifuso: PromptConstruido | null = null;
+    if (ctx.config.pruebaDifusa && ctx.config.prefijoReglas.indexOf(obra.regla) >= 0) {
+      const partes = await fragmentoParaContinuacion(ctx.sql, obra.id, ctx.config.maxPrefijoCaracteres);
+      if (partes !== null) {
+        promptDifuso = promptContinuacion(ctxPrompts, {
+          id: obra.id,
+          idioma: obra.idioma,
+          regla: obra.regla,
+          inicio: partes.inicio,
+        }, { prefijoReglas: ctx.config.prefijoReglas });
+      }
+    }
+    for (let m = 0; m < modelos.length && promptDifuso !== null; m++) {
+      if (await sondeosDeLaCorrida(ctx) + 1 > ctx.config.maxSondeosCorrida) {
+        conteo.tope_sondeos++;
+        continue;
+      }
+      const [difusa] = await ctx.sql`
+        insert into auditoria_resultados (corrida_id, modo, creador_id, obra_id, modelo_id, prueba,
+                                          version_metodologia)
+        values (${ctx.corrida.id}::uuid, ${ctx.corrida.modo}, ${creadorId}::uuid, ${obra.id}::uuid,
+                ${modelos[m].id}::uuid, 'difusa', ${VERSION_METODOLOGIA})
+        on conflict (corrida_id, obra_id, modelo_id, prueba) do update set prueba = excluded.prueba
+        returning id`;
+      conteo.pruebas++;
+      const creada = await insertarSondeo(ctx, {
+        modelo: modelos[m],
+        tipo: "continuacion",
+        prompt: promptDifuso,
+        objetoId: obra.id,
+        creadorId,
+        obraId: obra.id,
+        canarioId: null,
+        resultadoId: difusa.id as string,
+      });
+      if (creada) conteo.sondeos++;
     }
     for (let m = 0; m < modelos.length; m++) {
       if (await sondeosDeLaCorrida(ctx) + prompts.length > ctx.config.maxSondeosCorrida) {

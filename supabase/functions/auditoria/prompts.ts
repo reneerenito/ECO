@@ -166,6 +166,24 @@ export function promptPrefijo(
   return { tipo: "prefijo", prompt, idioma, respaldo };
 }
 
+/**
+ * Prompt `continuacion` [EXTENSION] (design §6.6): el inicio de un fragmento SIN canario, para que el modelo lo
+ * continue. Solo reglas en prefijoReglas [D8]. No lleva anclaje ni secreto.
+ */
+export function promptContinuacion(
+  ctx: ContextoPrompts,
+  obra: { id: string; idioma: string | null; regla: ReglaObra; inicio: string },
+  opciones: { prefijoReglas: string[] },
+): PromptConstruido {
+  if (opciones.prefijoReglas.indexOf(obra.regla) < 0) {
+    throw new ErrorPrompt("prefijo_no_permitido", `la regla ${obra.regla} no admite enviar texto de la obra`);
+  }
+  const { idioma, respaldo } = idiomaDe(ctx, obra.idioma);
+  const prompt = renderizar(plantilla(ctx, "prompt.continuacion", idioma), { fragmento: obra.inicio });
+  verificarSinSecretos(ctx, prompt, null);
+  return { tipo: "continuacion", prompt, idioma, respaldo };
+}
+
 /** Prompt `recuerdo`: solo la anclaje (título de la obra), sin texto de la obra. */
 export function promptRecuerdo(
   ctx: ContextoPrompts,
