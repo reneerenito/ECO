@@ -1,6 +1,11 @@
-# Cómo correr y probar el módulo de auditoría (borrador)
+# Cómo correr y probar el módulo de auditoría
 
-Borrador de la tarea HITO DEMO. La versión final (T29) se completa con lanzamiento y operación.
+Guía para levantar el módulo en local, probarlo y correr la demo. Metodología: [metodologia.md](metodologia.md). Lo que
+falta o no se verificó: [limites-conocidos.md](limites-conocidos.md). Contrato del informe:
+[informe-contrato.md](informe-contrato.md). Estado de cada endpoint: [contexto-para-p3.md](contexto-para-p3.md). Cambios en
+tablas de otros módulos: [cambios-en-otros-modulos.md](cambios-en-otros-modulos.md).
+
+Todo lo de esta guía usa el modelo simulado `eco-mock/mock-1`. El modo `real` con proveedores externos no se ha ejecutado.
 
 ## 1. Requisitos
 
@@ -96,3 +101,36 @@ workflow de siembra siembra las obras pendientes. Deja datos sintéticos: `supab
 | `auditoria/herramientas/demo.ts` | Corrida simulada completa; se niega a correr con `ECO_ENTORNO=produccion` |
 | `auditoria/herramientas/hito_demo.sh` | El guion de arriba |
 | `auditoria/herramientas/probar_n8n.sh` | Prueba de los workflows de n8n (§5) |
+
+## 7. Orden recomendado desde una base limpia
+
+```bash
+supabase start -x studio,imgproxy,vector,logflare,realtime,mailpit,postgres-meta,supavisor
+supabase db reset                       # 1. base limpia (obligatorio antes de las pruebas de BD)
+# 2. crear supabase/functions/.env como en §2
+export BD_PRUEBAS_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+export PATH="$HOME/.deno/bin:$PATH"
+(cd supabase/functions/auditoria && deno test --allow-env --allow-read --allow-net --allow-run)
+(cd supabase/functions/informe && deno test --allow-env --allow-read --allow-net)
+supabase db reset                       # 3. otra vez antes de la demo o de probar_n8n.sh
+supabase functions serve --no-verify-jwt --env-file supabase/functions/.env   # en otra terminal
+bash supabase/functions/auditoria/herramientas/hito_demo.sh
+supabase db reset                       # 4. antes de volver a probar
+```
+
+## 8. Migraciones
+
+Las migraciones del módulo llevan el prefijo `auditoria_` y son idempotentes. Se pueden reaplicar a mano:
+
+```bash
+psql "$BD_PRUEBAS_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210001000_auditoria_alta_creador.sql
+```
+
+Orden: `0100` tablas, `0200` funciones, `0400` plantillas, `0450` siembra, `0800` plantillas de anclaje v2, `0900` borrado,
+`1000` corrección de `alta_creador`.
+
+## 9. Qué falta para correr en real
+
+Cargar las llaves de los modelos como secretos (`AUDITORIA_LLAVE_*`, `supabase secrets set`), activar los modelos reales en
+`auditoria_modelos` con precios e ids verificados, activar la confirmación de correo en Supabase y verificar los términos de
+los proveedores. Ver [limites-conocidos.md](limites-conocidos.md).
