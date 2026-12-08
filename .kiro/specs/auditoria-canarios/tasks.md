@@ -549,12 +549,20 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
 
 Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
 
-- [ ] **T16. Prueba de humo en Edge Runtime** [NUCLEO-LANZAMIENTO] (R21.3b)
+- [x] **T16. Prueba de humo en Edge Runtime** [NUCLEO-LANZAMIENTO] (R21.3b)
   - `A/pruebas/humo_edge.sh`: `functions serve auditoria` sobre la base local, con siembra y retiro en
     una obra sintética usando el embedding real de gte-small.
   - **Terminado:** el embedding tiene 384 dimensiones y no es nulo tras sembrar y tras retirar, y el
     contenido queda restaurado.
   - Depende de: T10d
+  - **Notas de cierre (2026-12-09):** `A/pruebas/humo_edge.sh` pasa contra `functions serve --no-verify-jwt` (edge
+    runtime 1.80.0): `POST /auditoria/canarios/sembrar` en modo `real` sembró la obra sintética y el fragmento mediano
+    quedó con el canario y `vector_dims(embedding) = 384`; `POST /auditoria/canarios/retirar` respondió `retirado`, el
+    MD5 del contenido coincide con el original, el embedding sigue con 384 dimensiones y `obras.canario` quedó en null.
+    El script borra el titular sintético al terminar. Avisos: el runtime advierte que la inferencia ONNX integrada
+    (`Supabase.ai.Session("gte-small")`) se está considerando para deprecación, lo que afecta a `_shared/embeddings.ts`
+    de P1; y `functions serve` se reinicia al detectar cambios en archivos de la carpeta, así que la primera llamada
+    tras editar algo puede dar 502.
 
 - [x] **T17. Adaptadores reales y resiliencia** [NUCLEO-LANZAMIENTO] (R3.8, R11.4–11.7)
   - `A/clientes/openai_compatible.ts`, `anthropic.ts`, `gemini.ts` y `A/reintentos.ts`.
