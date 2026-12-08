@@ -113,7 +113,9 @@ Deno.test("candidatas: texto, lista, regla libre o de_pago y canario apto para e
   assertEquals(motivoNoCandidata(obra(1, { canario: simulado }), "real"), "canario_no_apto");
   assertEquals(motivoNoCandidata(obra(1, { canario: simulado }), "simulado"), null);
   assertEquals(canarioApto({ siembra: "servido", sembrado: false }, "simulado"), false);
-  assertEquals(canarioApto({ siembra: "publicado", sembrado: true }, "real"), false);
+  // T34: un canario publicado y sembrado sirve en real [EXTENSION]
+  assertEquals(canarioApto({ siembra: "publicado", sembrado: true }, "real"), true);
+  assertEquals(canarioApto({ siembra: "publicado", sembrado: true }, "simulado"), false);
 });
 
 Deno.test("tipos de sondeo [D8]: obra de pago solo recuerdo, libre prefijo y recuerdo, prohibida ninguno", () => {

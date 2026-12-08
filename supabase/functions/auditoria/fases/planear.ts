@@ -237,6 +237,8 @@ async function planearTitular(
     const prompts: PromptConstruido[] = [];
     for (let t = 0; t < tipos.length; t++) {
       if (tipos[t] === "prefijo") {
+        // un canario publicado no va dentro de un fragmento servido: no hay texto que preceda al secreto
+        if (obra.canario !== null && obra.canario.siembra === "publicado") continue;
         const contenido = await contenidoParaPrefijo(ctx, obra.id);
         if (contenido === null || contenido.trim() === "") continue; // sin texto no hay prefijo
         prompts.push(promptPrefijo(ctxPrompts, {

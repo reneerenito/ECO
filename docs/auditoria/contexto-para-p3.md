@@ -25,7 +25,7 @@ Al cerrar cada tarea, se actualiza esta tabla.
 | `GET /functions/v1/informe/{creador}` (alias temporal) | **implementado** | T11 | Igual que la anterior |
 | `POST /functions/v1/auditoria/creadores/{id}/borrar` | **implementado** | T23 | Operador |
 | `GET /functions/v1/auditoria/baja?t=...` (enlace de baja del correo) | **implementado** | T22 | Titular, desde el correo |
-| `GET /functions/v1/auditoria/canarios/nota/{obra}` (modo `publicado`) | planeado | T34 (extensión) | Panel, con JWT |
+| `GET /functions/v1/auditoria/canarios/nota/{obra}` (modo `publicado`) | **implementado** | T34 (extensión) | Panel, con JWT |
 
 ## 2. Contrato del informe
 

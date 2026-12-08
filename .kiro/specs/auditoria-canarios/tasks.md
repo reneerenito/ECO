@@ -896,11 +896,29 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
       estricto (va a `metodologia.md` y `limites-conocidos.md`).
     - Resultado: auditoría 260 pruebas OK, informe 2 OK, P1 y P2 22 OK.
 
-- [ ] **T34. Modo `publicado`** [EXTENSION] (R1.13)
+- [x] **T34. Modo `publicado`** [EXTENSION] (R1.13)
   - Nota de instrucciones y `GET /auditoria/canarios/nota/{obra}` con el JWT del dueño.
   - **Terminado:** en la prueba, el dueño obtiene la nota y otro titular recibe 403. El endpoint figura
     como `implementado` en `D/contexto-para-p3.md`.
   - Depende de: T10d
+  - **Notas de cierre (2026-12-10):**
+    - `M/20261210001500_auditoria_publicado.sql` crea `auditoria_siembra_publicada` (solo `service_role`). Registra
+      el canario con `siembra = 'publicado'`, escribe `obras.canario` y no toca `fragmentos`. Un canario simulado
+      activo se retira antes; uno sembrado se devuelve como `existente`; un `obras.canario` escrito fuera del módulo
+      no se pisa.
+    - `SembradorPublicado` (en `sembrador.ts`). La fase `sembrar` lo usa en corridas `real` para titulares con
+      `modo_siembra = 'publicado'`; el retiro es el de la 0450. `canarioApto` acepta `publicado` en `real`, y
+      `planear` no crea `prefijo` para un canario publicado, porque no hay texto que preceda al secreto.
+    - `GET /auditoria/canarios/nota/{obra}`: JWT verificado con `auth.getUser` (`index.ts`). Devuelve
+      `{obra_id, idioma, canario, nota}` con la plantilla `nota.publicado` en el idioma de la obra. Responde 401 sin JWT
+      válido (también con solo la llave de ingesta), 403 si la obra es de otro titular o no existe, 404
+      `nota_no_disponible` si no hay canario publicado y 400 si el id no es UUID.
+    - `pruebas_bd/publicado.bd.test.ts`: siembra real en modo publicado sin cambios en fragmentos; el dueño obtiene la
+      nota en inglés con su canario; otro titular recibe 403; el retiro limpia `obras.canario`. Se actualizaron
+      `seleccion.test.ts` (publicado ahora es apto en `real`) y `siembra.bd.test.ts` (6 funciones de siembra en lugar
+      de 5). `D/contexto-para-p3.md` marca el endpoint como implementado.
+    - Resultado: auditoría 261 pruebas OK, informe 2 OK, P1 y P2 22 OK.
+
 - [ ] **T35. Endpoint de métricas** [EXTENSION] (R14.4)
   - **Terminado:** la prueba con llave pasa.
   - Depende de: T21

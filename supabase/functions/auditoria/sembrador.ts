@@ -236,6 +236,42 @@ export class SembradorSimulado implements SembradorCanario {
   }
 }
 
+/**
+ * Modo `publicado` [EXTENSION] (design §7.3; R1.13): registra el canario y escribe `obras.canario`, sin tocar
+ * `fragmentos`. El titular lo publica por su cuenta con la nota de `GET /auditoria/canarios/nota/{obra}`.
+ * El retiro es el del simulado: no hay fragmento que restaurar y `auditoria_retiro_aplicar` limpia `obras.canario`.
+ */
+export class SembradorPublicado extends SembradorSimulado {
+  constructor(private rpcPublicado: LlamarRpc) {
+    super(rpcPublicado);
+  }
+
+  override async sembrar(obraId: string, datos: DatosCanario): Promise<ResultadoSiembra> {
+    validarDatos(datos);
+    const filas = await this.rpcPublicado("auditoria_siembra_publicada", {
+      p_obra_id: obraId,
+      p_texto_canario: datos.textoCanario,
+      p_secreto: datos.secreto,
+      p_entropia_bits: datos.entropiaBits,
+      p_idioma: datos.idioma,
+    });
+    const p = filas[0];
+    const estado = texto(p.estado);
+    const resultado: ResultadoSiembra = {
+      estado: "omitida",
+      canarioId: texto(p.canario_id),
+      fragmentoId: null,
+      textoCanario: texto(p.texto_canario),
+      motivo: texto(p.motivo),
+      embeddingPendiente: false,
+      reanudado: false,
+    };
+    if (estado === "nuevo") return { ...resultado, estado: "sembrado" };
+    if (estado === "existente") return { ...resultado, estado: "existente" };
+    return resultado;
+  }
+}
+
 /** Adaptador de LlamarRpc sobre supabase-js (cliente con service_role). */
 export function rpcSupabase(cliente: {
   rpc: (

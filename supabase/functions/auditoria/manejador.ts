@@ -18,6 +18,7 @@ import { ErrorConfiguracion } from "./clientes/tipos.ts";
 import { crearMotor } from "./fases/motor.ts";
 import { faseSembrar } from "./fases/sembrar.ts";
 import { type ContextoFase, type DepsMotor, ErrorMotor, UUID_NULO } from "./fases/tipos.ts";
+import { renderizar } from "./plantillas.ts";
 import { registrar } from "./registro.ts";
 import type { ModoCorrida } from "./seleccion.ts";
 
@@ -28,6 +29,8 @@ export interface DepsServidor {
   sql: Ejecutor;
   /** Resto de las dependencias del motor (sembrador, clientes, mock). `sql` y `config` los pone el manejador. */
   motor: Omit<DepsMotor, "sql" | "config">;
+  /** Devuelve el id del usuario de Auth si el JWT es valido; si no, null. Solo lo usa `canarios/nota`. */
+  verificarJwt?: (token: string) => Promise<string | null>;
 }
 
 const PATRON_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,6 +68,8 @@ export function crearManejador(deps: DepsServidor): (req: Request) => Promise<Re
       });
     }
     if (req.method === "GET" && rutaRelativa(req.url) === "/baja") return await baja(req, deps, config);
+    const nota = rutaRelativa(req.url).match(/^\/canarios\/nota\/([^/]+)$/);
+    if (req.method === "GET" && nota) return await notaPublicado(req, deps, config, nota[1]);
     const llave = req.headers.get("x-eco-ingesta-key");
     if (llave === null || !igualesSeguro(llave, config.ingestaSecret)) {
       return error(401, "no_autenticado", "Falta la llave de ingesta o no es valida.");
@@ -256,6 +261,49 @@ async function baja(
     mensaje:
       "Listo: no recibiras mas el correo mensual de ECO. / Done: you will no longer receive ECO's monthly email.",
   });
+}
+
+/**
+ * `GET /auditoria/canarios/nota/{obra}` [EXTENSION] (design §7.3; R1.13): con el JWT del dueno de la obra devuelve
+ * la nota de instrucciones del modo `publicado` (plantilla `nota.publicado` en el idioma de la obra) con su canario.
+ * Es la unica ruta que entrega un canario, y solo a su dueno. 401 sin JWT valido; 403 si la obra es de otro
+ * titular (o no existe, para no revelar ids); 404 `nota_no_disponible` si la obra no tiene un canario publicado.
+ */
+async function notaPublicado(
+  req: Request,
+  deps: DepsServidor,
+  config: NonNullable<ResultadoConfig["config"]>,
+  obraId: string,
+): Promise<Response> {
+  if (!PATRON_UUID.test(obraId)) return error(400, "parametro_invalido", "obra debe ser un UUID.");
+  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  const userId = token === "" || deps.verificarJwt === undefined ? null : await deps.verificarJwt(token);
+  if (userId === null) return error(401, "no_autenticado", "Falta el token del titular.");
+  try {
+    const filas = await deps.sql`
+      select o.id, o.titulo, o.idioma, o.creador_id, c.texto_canario, c.siembra
+        from obras o
+        join creadores t on t.id = o.creador_id
+        left join auditoria_canarios c on c.obra_id = o.id and c.tipo = 'real' and c.retirado_en is null
+       where o.id = ${obraId}::uuid and t.user_id = ${userId}::uuid`;
+    if (filas.length === 0) return error(403, "prohibido", "La obra no es tuya.");
+    const f = filas[0];
+    if (f.siembra !== "publicado" || f.texto_canario === null) {
+      return error(404, "nota_no_disponible", "La obra no tiene un canario en modo publicado.");
+    }
+    const catalogo = await cargarCatalogo(deps.sql);
+    const { idioma } = catalogo.idiomaDePrompt((f.idioma as string | null) ?? null, config.idiomaPorDefecto);
+    const plantilla = catalogo.resolver("nota.publicado", idioma, config.idiomaPorDefecto);
+    const texto = renderizar(plantilla.texto, {
+      titulo: f.titulo as string,
+      canario: f.texto_canario as string,
+    });
+    registrar("info", "nota_publicado_entregada", { obra_id: obraId, creador_id: f.creador_id as string });
+    return json({ obra_id: obraId, idioma: plantilla.idioma, canario: f.texto_canario, nota: texto });
+  } catch (e) {
+    registrar("error", "nota_fallida", { estado: e instanceof Error ? e.name : "desconocido" });
+    return error(500, "error_interno", "Error interno.");
+  }
 }
 
 function idValido(texto: string): string {

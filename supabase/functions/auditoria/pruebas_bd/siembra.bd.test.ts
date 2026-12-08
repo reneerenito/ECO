@@ -454,7 +454,7 @@ Deno.test({
                has_function_privilege('service_role', p.oid, 'execute') as servicio
           from pg_proc p where p.pronamespace = 'public'::regnamespace
            and (p.proname like 'auditoria\\_siembra%' or p.proname like 'auditoria\\_retiro%') order by 1`;
-      assertEquals(funciones.length, 5);
+      assertEquals(funciones.length, 6); // 5 de la migracion 0450 y auditoria_siembra_publicada (T34)
       for (const f of funciones) assertEquals([f.auth, f.anon, f.servicio], [false, false, true], f.proname);
     } finally {
       await borrarTitular(sql, creadorId);

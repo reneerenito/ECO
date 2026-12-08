@@ -46,12 +46,12 @@ export function motivoNoCandidata(obra: ObraCandidata, modo: ModoCorrida): strin
 
 /**
  * Un canario sirve para el modo de la corrida:
- * - real: solo canarios servidos y sembrados (nunca una siembra simulada, R1.11).
+ * - real: canarios servidos o publicados [EXTENSION] y sembrados (nunca una siembra simulada, R1.11).
  * - simulado: cualquier canario sembrado.
  */
 export function canarioApto(canario: CanarioDeObra, modo: ModoCorrida): boolean {
   if (!canario.sembrado) return false;
-  if (modo === "real") return canario.siembra === "servido";
+  if (modo === "real") return canario.siembra === "servido" || canario.siembra === "publicado";
   return canario.siembra === "servido" || canario.siembra === "simulada";
 }
 
