@@ -26,7 +26,7 @@
     "fmt": "deno fmt",
     "fmt:revisar": "deno fmt --check",
     "lint": "deno lint",
-    "test": "deno test --allow-env --allow-read --allow-net",
+    "test": "deno test --allow-env --allow-read --allow-net --allow-run",
     "test:unitarias": "deno test --allow-env --allow-read pruebas/",
     "referencias": "~/.cache/eco-auditoria-venv/bin/python pruebas/generar_referencias.py > pruebas/referencias.json"
   }

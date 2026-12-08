@@ -421,7 +421,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
       secretos.
     - Se actualizó `docs/openapi.yaml` (solo la sección `/informe`) y `docs/auditoria/contexto-para-p3.md`.
 
-- [ ] **T12. Datos sintéticos, seed de desarrollo y demo** [NUCLEO-DEMO] (R14, R16.3)
+- [x] **T12. Datos sintéticos, seed de desarrollo y demo** [NUCLEO-DEMO] (R14, R16.3)
   - `A/herramientas/datos_sinteticos.ts`: N titulares, M obras y semilla, con UUID aleatorios, usuarios
     Auth locales y mezcla de reglas e idiomas.
   - `A/herramientas/seed_desarrollo.sql`: fila del modelo mock en `auditoria_modelos`, nunca en
@@ -431,6 +431,18 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
   - **Terminado:** dos ejecuciones con la misma semilla producen la misma forma de datos sin ningún id
     fijo, y `demo.ts` con `ECO_ENTORNO=produccion` termina con error.
   - Depende de: T10d
+  - **Notas de cierre (2026-12-09):**
+    - `herramientas.bd.test.ts` tiene 5 pruebas. El plan de datos (`generarPlan`) es puro y depende solo de la
+      semilla; `insertarPlan` crea usuarios de Auth locales (`@sintetico.invalid`), titulares, obras y fragmentos
+      con UUID aleatorios y, por defecto, activa el consentimiento.
+    - `seed_desarrollo.sql` solo agrega el modelo `eco-mock`; se aplica a mano o lo aplica `demo.ts` si no hay un
+      mock activo. No está en ninguna migración.
+    - `demo.ts` exige `ECO_DEMO_CREADOR_ID`, activa el consentimiento de ese titular, crea la corrida `simulado`
+      (periodo `ECO_DEMO_PERIODO` o el mes anterior) y llama a `avanzar` en bucle. Termina con código 1 con
+      `ECO_ENTORNO=produccion` o sin entorno; la prueba lo verifica también como proceso.
+    - La prueba del proceso necesita `--allow-run`; el task `test` de `deno.json` ya lo incluye.
+    - Decisión conservadora: la planeación recorre a todos los titulares con consentimiento, no solo al de la
+      demo; en una base de desarrollo limpia solo hay uno.
 
 - [ ] **T13. Pruebas de RLS** [NUCLEO-DEMO] (R7.4–7.6, R21.5)
   - `A/pruebas_bd/rls.bd.test.ts`, por PostgREST con el JWT de 3 titulares:
