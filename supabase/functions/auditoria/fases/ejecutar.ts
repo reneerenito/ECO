@@ -148,7 +148,8 @@ async function hayTrabajoPendiente(ctx: ContextoFase): Promise<{ pendientes: num
     select pendiente, reservado, reservable, esperando, cancelada from (
       select
         (select count(*)::int from auditoria_sondeos where corrida_id = k.id and estado = 'pendiente') as pendiente,
-        (select count(*)::int from auditoria_sondeos where corrida_id = k.id and estado = 'reservado') as reservado,
+        (select count(*)::int from auditoria_sondeos where corrida_id = k.id and estado = 'reservado'
+            and (not k.cancelacion_pedida or reservado_hasta > now())) as reservado,
         (select count(*)::int from auditoria_sondeos s
           where s.corrida_id = k.id and s.estado = 'pendiente'
             and (s.no_antes_de is null or s.no_antes_de <= now())
@@ -390,6 +391,8 @@ export const faseEjecutar: Fase = {
     return {
       terminada,
       cursor: null,
+      // una corrida cancelada no valida ni evalua: pasa directo a `cerrar`
+      faseSiguiente: terminada && ctx.corrida.cancelacionPedida ? "cerrar" : undefined,
       pendientes,
       conteo: {
         reservados: sondeos.length,

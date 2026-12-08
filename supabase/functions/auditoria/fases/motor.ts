@@ -44,6 +44,54 @@ export const FASES: Fase[] = [
 
 const ESTADOS_DEFINITIVOS = ["fallida", "cancelada"];
 
+/** Errores inesperados seguidos que llevan una corrida a `fallida` (design §9.2). */
+export const MAX_ERRORES_SEGUIDOS = 3;
+
+/** Fases que una cancelacion salta: la corrida pasa directo a `cerrar` (salvo `ejecutar`, que drena reservas). */
+const FASES_ANTES_DE_CERRAR = [
+  "sembrar",
+  "planear",
+  "preregistrar",
+  "validar",
+  "evaluar",
+  "holm_ordenar",
+  "holm_ajustar",
+  "resumir",
+];
+
+/** Motivo de fin sin datos sensibles: nombre del error y codigo, nunca el mensaje. */
+export function motivoDeError(error: unknown): string {
+  const nombre = error instanceof Error ? error.name : "desconocido";
+  const codigo = (error as { codigo?: unknown; code?: unknown })?.codigo ??
+    (error as { code?: unknown })?.code;
+  return typeof codigo === "string" && /^[A-Za-z0-9_]{1,40}$/.test(codigo) ? `${nombre}:${codigo}` : nombre;
+}
+
+/**
+ * Cuenta un error inesperado de un lote. Al llegar a MAX_ERRORES_SEGUIDOS la corrida queda `fallida`, con
+ * `motivo_fin` y la alerta `corrida_fallida`. Se ejecuta fuera de la transaccion del lote (que ya se deshizo).
+ */
+async function contarError(sql: Ejecutor, corridaId: string, error: unknown): Promise<number> {
+  const motivo = motivoDeError(error);
+  const [c] = await sql`
+    update auditoria_corridas set errores_seguidos = errores_seguidos + 1
+     where id = ${corridaId}::uuid returning errores_seguidos`;
+  const n = Number(c.errores_seguidos);
+  if (n >= MAX_ERRORES_SEGUIDOS) {
+    await sql`
+      update auditoria_corridas
+         set estado = 'fallida', motivo_fin = ${motivo}, terminada_en = coalesce(terminada_en, now())
+       where id = ${corridaId}::uuid and estado not in ('fallida', 'cancelada')`;
+    await sql`
+      insert into auditoria_alertas (corrida_id, tipo, clave, detalle)
+      values (${corridaId}::uuid, 'corrida_fallida', 'corrida', ${
+      JSON.stringify({ motivo, errores_seguidos: n })
+    }::text::jsonb)
+      on conflict (corrida_id, tipo, clave) do nothing`;
+  }
+  return n;
+}
+
 export interface ResultadoAvance {
   corridaId: string;
   loteId: string;
@@ -100,13 +148,13 @@ async function guardarAvance(
 ): Promise<void> {
   const filas = resultado.terminada
     ? await ejecutor`
-        update auditoria_corridas set fase = ${resultado.faseSiguiente ?? fase.siguiente}, cursor_fase = ${
-      resultado.cursorSiguiente ?? null
-    }
+        update auditoria_corridas set errores_seguidos = 0, fase = ${
+      resultado.faseSiguiente ?? fase.siguiente
+    }, cursor_fase = ${resultado.cursorSiguiente ?? null}
          where id = ${corridaId}::uuid and lote_activo_id = ${loteId}::uuid
         returning id`
     : await ejecutor`
-        update auditoria_corridas set cursor_fase = ${resultado.cursor}
+        update auditoria_corridas set errores_seguidos = 0, cursor_fase = ${resultado.cursor}
          where id = ${corridaId}::uuid and lote_activo_id = ${loteId}::uuid
         returning id`;
   if (filas.length === 0) {
@@ -147,6 +195,26 @@ export function crearMotor(deps: DepsMotor, fases: Fase[] = FASES): Motor {
 
       const inicio = Date.now();
       try {
+        // cancelacion pedida: las fases que no llaman a modelos se saltan hasta `cerrar`
+        if (inicial.cancelacionPedida && FASES_ANTES_DE_CERRAR.indexOf(fase.nombre) >= 0) {
+          await deps.sql`
+            update auditoria_corridas set fase = 'cerrar', cursor_fase = null, errores_seguidos = 0
+             where id = ${corridaId}::uuid and lote_activo_id = ${loteId}::uuid`;
+          registrar("info", "corrida_cancelada_salto", {
+            corrida_id: corridaId,
+            lote_id: loteId,
+            fase: fase.nombre,
+          }, deps.salidaRegistro);
+          return {
+            corridaId,
+            loteId,
+            fase: fase.nombre,
+            faseSiguiente: "cerrar",
+            faseTerminada: true,
+            pendientes: 0,
+            conteo: {},
+          };
+        }
         const catalogo = await cargarCatalogo(deps.sql);
         catalogo.verificarIdiomaPorDefecto(deps.config.idiomaPorDefecto);
 
@@ -201,6 +269,18 @@ export function crearMotor(deps: DepsMotor, fases: Fase[] = FASES): Motor {
           pendientes: resultado.pendientes,
           conteo: resultado.conteo ?? {},
         };
+      } catch (error) {
+        if (!(error instanceof ErrorMotor && error.codigo === "arriendo_perdido")) {
+          const n = await contarError(deps.sql, corridaId, error);
+          registrar("error", "lote_con_error", {
+            corrida_id: corridaId,
+            lote_id: loteId,
+            fase: fase.nombre,
+            conteo: n,
+            estado: n >= MAX_ERRORES_SEGUIDOS ? "fallida" : "en_curso",
+          }, deps.salidaRegistro);
+        }
+        throw error;
       } finally {
         await deps.sql`select auditoria_soltar_lote(${corridaId}::uuid, ${loteId}::uuid)`;
       }

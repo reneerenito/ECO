@@ -613,7 +613,7 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     - Número 0600 según design §5, aunque 0800 ya existe: en local se aplica con `supabase db reset`. Se corrigió el
       comentario de la 0800, que decía lo contrario (solo comentario).
 
-- [ ] **T20. Cancelar, fallida y salud** [NUCLEO-LANZAMIENTO] (R12.6, R13.3–13.4)
+- [x] **T20. Cancelar, fallida y salud** [NUCLEO-LANZAMIENTO] (R12.6, R13.3–13.4)
   - `POST /corridas/{id}/cancelar`, paso a `fallida` por `errores_seguidos` y `GET /auditoria/salud`.
   - **Terminado:** las pruebas comprueban que:
     - una corrida cancelada no reserva más sondeos;
@@ -621,6 +621,19 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     - `salud` sin llave no expone la configuración;
     - `salud` con llave lista los proveedores sin valores de llaves.
   - Depende de: T10d
+  - **Notas de cierre (2026-12-09):** `cancelar_salud.bd.test.ts` tiene 4 pruebas.
+    - `POST /corridas/{id}/cancelar` pone `cancelacion_pedida = true` (idempotente; 409 `corrida_no_cancelable` si ya
+      terminó o falló; 404 si no existe). `auditoria_reservar_sondeos` ya no reserva nada; `ejecutar` termina cuando no
+      quedan reservas vigentes y salta a `cerrar`; las fases sin llamadas a modelos también saltan a `cerrar`. `cerrar`
+      marca `cancelado` lo pendiente o reservado, suma a `costo_incierto_usd` la cota de reservas vencidas y deja la
+      corrida `cancelada` en fase `terminada` sin publicar. Verificado: tras cancelar, 0 llamadas nuevas al cliente.
+    - `fallida`: cada error inesperado de un lote suma `errores_seguidos` (fuera de la transacción deshecha); un lote
+      bueno lo vuelve a 0; al llegar a 3 la corrida queda `fallida` con `motivo_fin` = nombre y código del error (nunca
+      el mensaje), `terminada_en` y alerta `corrida_fallida`.
+    - `GET /auditoria/salud`: sin llave (o con llave incorrecta, o sin configuración válida) solo `{estado, version}`, 200
+      si todo está bien y 503 si la configuración o la base fallan. Con llave: `bd`, `configuracion` (solo nombres,
+      incluidas las llaves de modelos activos que faltan) y `proveedores` con `llave_configurada` booleana. La prueba
+      comprueba que el valor de una llave no aparece en la respuesta.
 
 - [ ] **T21. Observabilidad y alertas** [NUCLEO-LANZAMIENTO] (R14)
   - `M/20261210000700_auditoria_vistas.sql` con `auditoria_metricas`. El número es 0700 y no 0300 para

@@ -3,7 +3,8 @@
 // comparada en tiempo constante. Ninguna respuesta incluye secretos, prompts ni respuestas de modelos.
 import { CORS, error, igualesSeguro, json } from "../_shared/http.ts";
 import { cargarCatalogo, type Ejecutor, rpcPostgres } from "./bd.ts";
-import type { ResultadoConfig } from "./config.ts";
+import { llavesFaltantes, type ResultadoConfig } from "./config.ts";
+import { VERSION_METODOLOGIA } from "./estadistica.ts";
 import { crearOExistente, detalleCorrida, ErrorCorrida } from "./corridas.ts";
 import { ErrorConfiguracion } from "./clientes/tipos.ts";
 import { crearMotor } from "./fases/motor.ts";
@@ -14,6 +15,8 @@ import type { ModoCorrida } from "./seleccion.ts";
 
 export interface DepsServidor {
   resultadoConfig: ResultadoConfig;
+  /** Lee una variable de entorno (para saber si la llave de cada modelo esta configurada). Por defecto Deno.env. */
+  leerVariable?: (nombre: string) => string | undefined;
   sql: Ejecutor;
   /** Resto de las dependencias del motor (sembrador, clientes, mock). `sql` y `config` los pone el manejador. */
   motor: Omit<DepsMotor, "sql" | "config">;
@@ -45,6 +48,7 @@ export function rutaRelativa(url: string): string {
 export function crearManejador(deps: DepsServidor): (req: Request) => Promise<Response> {
   return async (req: Request): Promise<Response> => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+    if (req.method === "GET" && rutaRelativa(req.url) === "/salud") return await salud(req, deps);
     const { config, faltantes, invalidas } = deps.resultadoConfig;
     if (config === null) {
       return error(500, "configuracion_invalida", "Falta configuracion en el servidor.", {
@@ -86,6 +90,22 @@ export function crearManejador(deps: DepsServidor): (req: Request) => Promise<Re
       m = ruta.match(/^\/corridas\/([^/]+)$/);
       if (req.method === "GET" && m) {
         return json(await detalleCorrida(deps.sql, idValido(m[1])));
+      }
+
+      m = ruta.match(/^\/corridas\/([^/]+)\/cancelar$/);
+      if (req.method === "POST" && m) {
+        const id = idValido(m[1]);
+        const filas = await deps.sql`
+          update auditoria_corridas set cancelacion_pedida = true
+           where id = ${id}::uuid and fase <> 'terminada' and estado not in ('fallida', 'cancelada')
+          returning id`;
+        if (filas.length === 0) {
+          const d = await detalleCorrida(deps.sql, id); // 404 si no existe
+          if (d.estado === "cancelada") return json({ ...d, cancelacion_pedida: true });
+          return error(409, "corrida_no_cancelable", `La corrida esta ${d.estado} en fase ${d.fase}.`);
+        }
+        registrar("info", "corrida_cancelacion_pedida", { corrida_id: id });
+        return json({ ...(await detalleCorrida(deps.sql, id)), cancelacion_pedida: true });
       }
 
       m = ruta.match(/^\/corridas\/([^/]+)\/avanzar$/);
@@ -212,4 +232,63 @@ async function sembrarLote(
     omitidas: r.conteo?.omitidas ?? 0,
     existentes: r.conteo?.existentes ?? 0,
   };
+}
+
+/**
+ * `GET /auditoria/salud` (design §10; R13.4). Sin llave valida: solo `estado` y `version`. Con llave: estado de la
+ * base, validacion de la configuracion (solo NOMBRES de variables) y proveedores con `llave_configurada`, nunca
+ * valores de llaves.
+ */
+async function salud(req: Request, deps: DepsServidor): Promise<Response> {
+  const { config, faltantes, invalidas } = deps.resultadoConfig;
+  const llave = req.headers.get("x-eco-ingesta-key");
+  const conLlave = config !== null && llave !== null && igualesSeguro(llave, config.ingestaSecret);
+  let bd = "ok";
+  try {
+    await deps.sql`select 1`;
+  } catch {
+    bd = "error";
+  }
+  const estado = config === null || bd !== "ok" ? "degradado" : "ok";
+  const status = estado === "ok" ? 200 : 503;
+  if (!conLlave) return json({ estado, version: VERSION_METODOLOGIA }, status);
+
+  const leer = deps.leerVariable ?? ((n: string) => Deno.env.get(n));
+  const filas = bd === "ok"
+    ? await deps.sql`
+        select proveedor, id_modelo, adaptador, activo, variable_llave from auditoria_modelos
+         order by proveedor, id_modelo`
+    : [];
+  const proveedores: Record<string, unknown>[] = [];
+  const activos: { variable_llave: string | null }[] = [];
+  for (const f of filas) {
+    const variable = (f.variable_llave as string | null) ?? null;
+    const necesita = f.adaptador === "openai_compatible" || f.adaptador === "anthropic" ||
+      f.adaptador === "gemini";
+    const valor = variable === null ? undefined : leer(variable);
+    proveedores.push({
+      proveedor: f.proveedor,
+      id_modelo: f.id_modelo,
+      adaptador: f.adaptador,
+      activo: f.activo === true,
+      llave_configurada: necesita ? valor !== undefined && valor.trim() !== "" : null,
+    });
+    if (f.activo === true && necesita) activos.push({ variable_llave: variable });
+  }
+  const env: Record<string, string | undefined> = {};
+  for (const a of activos) if (a.variable_llave) env[a.variable_llave] = leer(a.variable_llave);
+  const llaves = llavesFaltantes(activos, env);
+  return json({
+    estado,
+    version: VERSION_METODOLOGIA,
+    bd,
+    configuracion: {
+      valida: config !== null,
+      faltantes,
+      invalidas,
+      llaves_faltantes: llaves.faltantes,
+      llaves_invalidas: llaves.invalidas,
+    },
+    proveedores,
+  }, status);
 }

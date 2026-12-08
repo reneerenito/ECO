@@ -33,6 +33,16 @@ export const faseCerrar: Fase = {
     if (c.cancelacion_pedida === true) {
       estado = "cancelada";
       faseSiguiente = "terminada";
+      // una reserva vencida pudo cobrarse: su cota va a costo_incierto_usd (design §9.3)
+      await ctx.sql`
+        update auditoria_corridas set costo_incierto_usd = costo_incierto_usd + coalesce((
+          select sum(cota_usd) from auditoria_sondeos
+           where corrida_id = ${ctx.corrida.id}::uuid and estado = 'reservado' and reservado_hasta < now()), 0)
+         where id = ${ctx.corrida.id}::uuid`;
+      // lo que no se llego a ejecutar queda `cancelado` (no `pendiente`)
+      await ctx.sql`
+        update auditoria_sondeos set estado = 'cancelado', terminado_en = now(), lote_id = null, reservado_hasta = null
+         where corrida_id = ${ctx.corrida.id}::uuid and estado in ('pendiente', 'reservado')`;
     } else if (pendientes > 0) {
       estado = "abortada_presupuesto";
       await alerta(ctx, "presupuesto_agotado", { pendientes });
