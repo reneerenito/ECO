@@ -138,7 +138,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
       id de otro titular rechazado por RLS, `select *` de resultados con 403, `select` explícito con
       200, y `anon` con 401.
 
-- [ ] **T2. Funciones SQL y triggers** [NUCLEO-DEMO] (R6, R8, R10, R11, R12)
+- [x] **T2. Funciones SQL y triggers** [NUCLEO-DEMO] (R6, R8, R10, R11, R12)
   - `M/20261210000200_auditoria_funciones.sql` con estas funciones:
     - `consentimiento`, `preregistrar`, `tomar_lote`.
     - `reservar_sondeos`: el presupuesto global queda activo. El tope por titular y el límite por
@@ -150,6 +150,17 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
   - **Terminado:** la prueba de preregistro pasa, y `authenticated` recibe "permission denied" al
     ejecutar cualquier función `auditoria_*`.
   - Depende de: T1
+  - **Notas de cierre (2026-12-08):**
+    - `pruebas_bd/preregistro.bd.test.ts` tiene 9 pruebas. `pruebas_bd/funciones_humo.bd.test.ts` tiene
+      5 pruebas de humo de reservar, guardar, Holm (comparado con `holmEnMemoria`) y publicar, porque
+      PL/pgSQL solo detecta errores de columnas al ejecutar.
+    - Las ayudas comunes están en `pruebas_bd/ayudas/bd.ts`, con datos aleatorios que se borran al
+      terminar.
+    - El tope por titular y el límite por minuto ya están implementados en `reservar_sondeos`; sus
+      pruebas a fondo siguen en T19.
+    - Funciones agregadas al diseño: `auditoria_sha256` y `auditoria_soltar_lote`.
+    - `deno.json` importa `npm:postgres@3`. Las pruebas de BD corren con `--no-lock` hasta integrar
+      `deno.lock` cuando termine la otra sesión.
 
 - [ ] **T3. Plantillas es y en** [NUCLEO-DEMO] (R17, R18)
   - `M/20261210000400_auditoria_plantillas_datos.sql` con todas las claves de design §15 en `es` y `en`,

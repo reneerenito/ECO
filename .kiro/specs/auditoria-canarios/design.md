@@ -381,12 +381,13 @@ authenticated`, `grant execute ... to service_role`.
 | Función | Qué hace |
 |---|---|
 | `auditoria_consentimiento(creador_id, por_defecto text) returns boolean` | Preferencia o valor por defecto. |
-| `auditoria_preregistrar(corrida_id)` | `hash_prompts = sha256(string_agg(hash_prompt order by clave_idempotencia))`, cuenta sondeos y pruebas, fija `preregistrada_en`, pasa a `en_curso`. Una sola vez. |
-| `auditoria_tomar_lote(corrida_id, lote_id, segundos) returns boolean` | Arriendo: una sola invocación activa por corrida. |
-| `auditoria_reservar_sondeos(corrida_id, lote_id, max, segundos, por_defecto) returns setof auditoria_sondeos` | Bloquea la corrida; devuelve a `pendiente` las reservas vencidas sumando su cota a `costo_incierto_usd`; marca `omitido` lo que ya no tiene consentimiento, regla permitida o regla compatible con el tipo de sondeo; respeta `no_antes_de`, `limite_por_minuto`, presupuesto global y por titular; reserva con `for update skip locked`. No reserva si `cancelacion_pedida`. |
+| `auditoria_preregistrar(corrida_id) returns auditoria_corridas` | `hash_prompts = sha256(string_agg(hash_prompt, '' order by clave_idempotencia))` (concatenación sin separador; corrida vacía = sha256 de la cadena vacía). Cuenta sondeos y pruebas, fija `preregistrada_en` e `iniciada_en` y pasa a `en_curso`. Exige estado `programada`. Llamarla otra vez devuelve la corrida sin cambios. |
+| `auditoria_tomar_lote(corrida_id, lote_id, segundos) returns boolean` | Arriendo: una sola invocación activa por corrida. Lo obtiene si está libre, vencido o ya es suyo (renovación). |
+| `auditoria_soltar_lote(corrida_id, lote_id)` | Libera el arriendo si es de ese lote. |
+| `auditoria_reservar_sondeos(corrida_id, lote_id, max, segundos, por_defecto, reglas_prefijo text[] default '{libre}') returns setof auditoria_sondeos` | Bloquea la corrida; devuelve a `pendiente` las reservas vencidas sumando su cota a `costo_incierto_usd`; marca `omitido` lo que ya no tiene consentimiento, regla permitida o regla compatible con el tipo de sondeo; respeta `no_antes_de`, `limite_por_minuto`, presupuesto global y por titular; reserva con `for update skip locked`. No reserva si `cancelacion_pedida`. |
 | `auditoria_guardar_sondeo(id, lote_id, datos jsonb)` | Guarda solo si `lote_id` coincide y el sondeo sigue `reservado`; suma costo. Repetirlo no hace nada. |
 | `auditoria_holm_ordenar(corrida_id)` | `rango_holm = row_number() over (order by log_p_crudo, id)`. |
-| `auditoria_holm_ajustar(corrida_id, desde, hasta)` | §6.3. |
+| `auditoria_holm_ajustar(corrida_id, desde, hasta) returns integer` | §6.3. Devuelve los rangos que faltan. Los rangos ya aplicados (`cursor_fase`) se saltan, así que repetir un lote no cambia nada; un hueco (`desde` mayor que el siguiente pendiente) es un error. |
 | `auditoria_publicar_corrida(corrida_id, desde, max)` | Por lotes: si es `real`, inserta en `auditorias` y guarda `auditoria_id`. Al final, en una sola sentencia, `visible_titular = true` en todas las pruebas de la corrida y fase `terminada`. En `simulado` solo pasa a `terminada`. |
 | `auditoria_borrar_datos_de_creador(creador_id)` | Marca canarios con `retiro_pedido = true`, borra preferencias, resultados, sondeos y envíos del titular. La Edge Function retira luego los fragmentos y borra los canarios. |
 | `auditoria_purgar_retencion(dias)` | `prompt = null, respuesta = null` en sondeos terminados hace más de `dias`. |
