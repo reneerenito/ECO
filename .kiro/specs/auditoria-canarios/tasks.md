@@ -183,7 +183,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     log-espacio. Ninguna función usa red ni BD, y los bucles son explícitos.
   - Depende de: T0
 
-- [ ] **T6. Generador de canarios y detector** [NUCLEO-DEMO] (R1.1–2, R2.1, R1.12)
+- [x] **T6. Generador de canarios y detector** [NUCLEO-DEMO] (R1.1–2, R2.1, R1.12)
   - `A/canarios.ts`: `generarSecreto(fuente)`, formato, `entropiaBits`, `textoCanario`.
   - `A/detector.ts`: `normalizar`, `contieneSecreto`, `buscarControles`.
   - **Terminado:** pasan `canarios.test.ts` (80 bits, 100 000 secretos sin repetir, chi cuadrado) y
