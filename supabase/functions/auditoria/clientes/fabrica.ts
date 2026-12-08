@@ -3,6 +3,10 @@
 
 import { type ClienteModelo, ErrorConfiguracion } from "./tipos.ts";
 import { ClienteModeloMock, type ConfigMock } from "./mock.ts";
+import { ClienteOpenAICompatible } from "./openai_compatible.ts";
+import { ClienteAnthropic } from "./anthropic.ts";
+import { ClienteGemini } from "./gemini.ts";
+import type { DepsCliente } from "./http.ts";
 
 export { ErrorConfiguracion } from "./tipos.ts";
 
@@ -21,22 +25,40 @@ export interface FilaModelo {
 }
 
 export interface OpcionesFabrica {
-  /** Si falta, se lee ECO_ENTORNO (por defecto `desarrollo`). */
+  /** Si falta, se lee ECO_ENTORNO. Sin ninguna de las dos, la fabrica lanza `entorno_faltante`. */
   entorno?: string;
   /** Cliente inyectado por el motor; solo se acepta con entorno `pruebas` y adaptador `prueba`. */
   clientePrueba?: ClienteModelo;
   /** Configuracion del mock para corridas simuladas. */
   configMock?: ConfigMock;
-  /** Constructores de los adaptadores reales (T17). Sin ellos, el camino real no esta implementado. */
+  /** Sustituye a `constructoresReales` (por defecto los adaptadores de T17). */
   constructoresReales?: Partial<Record<AdaptadorReal, (modelo: FilaModelo) => ClienteModelo>>;
+  /** Dependencias de los adaptadores reales por defecto (fetch, reloj, timeout, variables). */
+  depsClientes?: DepsCliente;
 }
 
+/** Constructores de los adaptadores reales. Leen la llave de la variable que indica la fila. */
+export function crearConstructoresReales(
+  deps?: DepsCliente,
+): Record<AdaptadorReal, (modelo: FilaModelo) => ClienteModelo> {
+  return {
+    openai_compatible: (modelo) => new ClienteOpenAICompatible(modelo, deps),
+    anthropic: (modelo) => new ClienteAnthropic(modelo, deps),
+    gemini: (modelo) => new ClienteGemini(modelo, deps),
+  };
+}
+
+export const constructoresReales = crearConstructoresReales();
+
 function resolverEntorno(opciones: OpcionesFabrica): Entorno {
-  const valor = opciones.entorno ?? Deno.env.get("ECO_ENTORNO") ?? "desarrollo";
+  const valor = opciones.entorno ?? Deno.env.get("ECO_ENTORNO");
+  if (valor === undefined || valor.trim() === "") {
+    throw new ErrorConfiguracion("entorno_faltante", "falta ECO_ENTORNO");
+  }
   if (valor === "desarrollo" || valor === "pruebas" || valor === "produccion") {
     return valor;
   }
-  throw new ErrorConfiguracion("entorno_invalido", `ECO_ENTORNO invalido: ${valor}`);
+  throw new ErrorConfiguracion("entorno_invalido", "ECO_ENTORNO invalido");
 }
 
 export function crearCliente(
@@ -72,10 +94,8 @@ export function crearCliente(
       if (modo === "simulado") {
         throw new ErrorConfiguracion("adaptador_real_en_simulado");
       }
-      const constructor = opciones.constructoresReales?.[modelo.adaptador];
-      if (!constructor) {
-        throw new ErrorConfiguracion("adaptador_no_implementado");
-      }
+      const constructor = opciones.constructoresReales?.[modelo.adaptador] ??
+        crearConstructoresReales(opciones.depsClientes)[modelo.adaptador];
       return constructor(modelo);
     }
     default:

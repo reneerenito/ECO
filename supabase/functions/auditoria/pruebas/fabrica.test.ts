@@ -1,12 +1,16 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import {
   type Adaptador,
+  constructoresReales,
   crearCliente,
   type Entorno,
   ErrorConfiguracion,
   type FilaModelo,
 } from "../clientes/fabrica.ts";
 import { ClienteModeloMock } from "../clientes/mock.ts";
+import { ClienteOpenAICompatible } from "../clientes/openai_compatible.ts";
+import { ClienteAnthropic } from "../clientes/anthropic.ts";
+import { ClienteGemini } from "../clientes/gemini.ts";
 import type { ClienteModelo } from "../clientes/tipos.ts";
 
 const configMock = { probabilidad: 1, semilla: 1, memoria: {} };
@@ -87,14 +91,21 @@ Deno.test("cliente de prueba: solo con entorno pruebas, adaptador prueba y clien
 });
 
 Deno.test("un cliente inyectado no se usa con una fila que no es prueba", () => {
+  // Con adaptador real se construye el adaptador real (sin llave falla), nunca el cliente de prueba.
+  const fila_ = {
+    ...fila("openai_compatible"),
+    url_base: "https://api.ejemplo.test/v1",
+    variable_llave: "AUDITORIA_LLAVE_X",
+  };
   assertEquals(
     codigoDe(() =>
-      crearCliente(fila("openai_compatible"), { modo: "real" }, {
+      crearCliente(fila_, { modo: "real" }, {
         entorno: "pruebas",
         clientePrueba: clienteFalso,
+        depsClientes: { leerVariable: () => undefined },
       })
     ),
-    "adaptador_no_implementado",
+    "llave_faltante",
   );
 });
 
@@ -104,15 +115,67 @@ Deno.test("adaptadores reales: rechazados en simulado, delegados en real", () =>
       codigoDe(() => crearCliente(fila(adaptador), { modo: "simulado" }, { entorno: "desarrollo" })),
       "adaptador_real_en_simulado",
     );
-    assertEquals(
-      codigoDe(() => crearCliente(fila(adaptador), { modo: "real" }, { entorno: "produccion" })),
-      "adaptador_no_implementado",
-    );
     const cliente = crearCliente(fila(adaptador), { modo: "real" }, {
       entorno: "produccion",
       constructoresReales: { [adaptador]: () => clienteFalso },
     });
     assert(cliente === clienteFalso);
+  }
+});
+
+Deno.test("adaptadores reales por defecto: usan la fila y la variable de llave", () => {
+  const variables: Record<string, string> = { AUDITORIA_LLAVE_PRUEBA: "llave-falsa" };
+  const deps = { leerVariable: (n: string) => variables[n] };
+  const esperados = {
+    openai_compatible: ClienteOpenAICompatible,
+    anthropic: ClienteAnthropic,
+    gemini: ClienteGemini,
+  };
+  for (const adaptador of ["openai_compatible", "anthropic", "gemini"] as const) {
+    const fila_ = {
+      ...fila(adaptador),
+      url_base: "https://api.ejemplo.test/v1",
+      variable_llave: "AUDITORIA_LLAVE_PRUEBA",
+    };
+    const cliente = crearCliente(fila_, { modo: "real" }, { entorno: "produccion", depsClientes: deps });
+    assert(cliente instanceof esperados[adaptador]);
+    assertEquals(
+      codigoDe(() =>
+        crearCliente({ ...fila_, variable_llave: "AUDITORIA_LLAVE_OTRA" }, { modo: "real" }, {
+          entorno: "produccion",
+          depsClientes: deps,
+        })
+      ),
+      "llave_faltante",
+    );
+  }
+  assert(Object.keys(constructoresReales).length === 3);
+});
+
+Deno.test("ECO_ENTORNO es obligatoria: sin opcion ni variable la fabrica lanza", () => {
+  const previo = Deno.env.get("ECO_ENTORNO");
+  try {
+    Deno.env.delete("ECO_ENTORNO");
+    assertEquals(
+      codigoDe(() => crearCliente(fila("mock"), { modo: "simulado" }, { configMock })),
+      "entorno_faltante",
+    );
+    assertEquals(
+      codigoDe(() => crearCliente(fila("prueba"), { modo: "real" }, { clientePrueba: clienteFalso })),
+      "entorno_faltante",
+    );
+    Deno.env.set("ECO_ENTORNO", "  ");
+    assertEquals(
+      codigoDe(() => crearCliente(fila("mock"), { modo: "simulado" }, { configMock })),
+      "entorno_faltante",
+    );
+    assertEquals(
+      codigoDe(() => crearCliente(fila("mock"), { modo: "simulado" }, { configMock, entorno: "" })),
+      "entorno_faltante",
+    );
+  } finally {
+    if (previo === undefined) Deno.env.delete("ECO_ENTORNO");
+    else Deno.env.set("ECO_ENTORNO", previo);
   }
 });
 

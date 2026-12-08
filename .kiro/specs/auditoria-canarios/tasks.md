@@ -393,7 +393,7 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     contenido queda restaurado.
   - Depende de: T10d
 
-- [ ] **T17. Adaptadores reales y resiliencia** [NUCLEO-LANZAMIENTO] (R3.8, R11.4–11.7)
+- [x] **T17. Adaptadores reales y resiliencia** [NUCLEO-LANZAMIENTO] (R3.8, R11.4–11.7)
   - `A/clientes/openai_compatible.ts`, `anthropic.ts`, `gemini.ts` y `A/reintentos.ts`.
   - **Terminado:** `clientes.test.ts` y `reintentos.test.ts` pasan con respuestas grabadas y sin red.
     Cubren 429 con `Retry-After` corto y largo, 5xx, 408, timeout, 4xx sin reintento y formato inválido.
