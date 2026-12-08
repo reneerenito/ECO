@@ -192,11 +192,15 @@ export async function prepararLote(
   sql: Ejecutor,
   config: ConfigAuditoria,
   p: PeticionLote,
-  ahora: () => Date = () => new Date(),
+  reloj?: () => Date,
 ): Promise<RespuestaLote> {
   if (p.modo === "simulado" && config.entorno === "produccion" && !config.permitirSimulado) {
     throw new ErrorCorrida(400, "modo_no_permitido", "El modo simulado esta deshabilitado en produccion.");
   }
+  // sin reloj inyectado manda el reloj de la base: el de la funcion puede ir unos milisegundos atrasado
+  // respecto del `now()` con que se creo la fila, y entonces la fila recien creada no se reservaria
+  const ahora = reloj ?? (() => new Date());
+  const instante = reloj === undefined ? null : reloj().toISOString();
   const corridas = p.periodo === null
     ? await sql`
         select id, periodo, modo from auditoria_corridas
@@ -233,12 +237,12 @@ export async function prepararLote(
   // 2. reservar un lote: pendientes que ya toca intentar y reservas vencidas (el workflow murio a mitad)
   const reservados = await sql`
     update auditoria_envios e
-       set estado = 'reservado', reservado_hasta = ${ahora().toISOString()}::timestamptz + make_interval(secs => ${RESERVA_ENVIO_SEGUNDOS})
+       set estado = 'reservado', reservado_hasta = coalesce(${instante}::timestamptz, now()) + make_interval(secs => ${RESERVA_ENVIO_SEGUNDOS})
      where e.id in (
        select id from auditoria_envios
         where corrida_id = ${corrida.id}::uuid and modo = ${p.modo}
-          and ((estado = 'pendiente' and siguiente_intento_en <= ${ahora().toISOString()}::timestamptz)
-            or (estado = 'reservado' and reservado_hasta < ${ahora().toISOString()}::timestamptz))
+          and ((estado = 'pendiente' and siguiente_intento_en <= coalesce(${instante}::timestamptz, now()))
+            or (estado = 'reservado' and reservado_hasta < coalesce(${instante}::timestamptz, now())))
         order by siguiente_intento_en, id
         limit ${p.max}
         for update skip locked)

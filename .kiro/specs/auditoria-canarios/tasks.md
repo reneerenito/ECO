@@ -688,6 +688,9 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
       `probar_n8n.sh` caso F con el SMTP local: un rechazo deja un envío pendiente y la reanudación manda solo el que
       faltaba.
     - Resultado: auditoría 239 pruebas OK, informe 2 OK, P1 y P2 22 OK, `probar_n8n.sh` OK.
+    - Corrección posterior: `correo.bd.test.ts` falló una vez en la suite completa. Sin reloj inyectado, el lote
+      comparaba con la hora de la función, que puede ir unos milisegundos atrás del `now()` con que se creó la fila. Ahora
+      usa `now()` de la base salvo que la prueba inyecte un reloj.
 
 - [x] **T23. Consentimiento, retiro y borrado** [NUCLEO-LANZAMIENTO] (R15.4, R15.6–15.7)
   - Retiro de canarios al desactivar la auditoría, `POST /creadores/{id}/borrar` y
