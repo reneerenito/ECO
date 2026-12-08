@@ -1,9 +1,14 @@
 # Contrato · `GET /informe/v1/{creador}` (auditoría, Persona 4)
 
+Documentos del módulo: [README.md](README.md) (índice), [metodologia.md](metodologia.md), [operacion.md](operacion.md),
+[privacidad.md](privacidad.md), [como-correr-y-probar.md](como-correr-y-probar.md), [informe-contrato.md](informe-contrato.md),
+[contexto-para-p3.md](contexto-para-p3.md), [limites-conocidos.md](limites-conocidos.md) y
+[cambios-en-otros-modulos.md](cambios-en-otros-modulos.md).
+
 | | |
 |---|---|
 | Versión del contrato | `1.0` |
-| Versión de metodología | `1.1.0` |
+| Versión de metodología | `1.2.0` (cada informe trae la de su corrida en `version_metodologia`) |
 | Estado del endpoint | **implementado** (tarea T11, `supabase/functions/informe`). |
 | Retrocompatibilidad | Conserva todos los campos de la propuesta mínima de `docs/openapi.yaml`: `creador_id`, `periodo`, `modelos_sondeados`, `obras_auditadas`, `detecciones`, `umbral`, y en `resultados[]`: `obra_id`, `modelo`, `canario_detectado`, `p_valor`. Lo demás es nuevo y solo agrega. |
 
@@ -121,7 +126,7 @@ de la respuesta lo indica.
     "Una detección prueba la procedencia de la cadena (salió de la copia con canario), no que el uso fuera ilegal ni sin licencia.",
     "No encontrar nada no prueba que no hayan usado la obra."
   ],
-  "version_metodologia": "1.1.0",
+  "version_metodologia": "1.2.0",
   "generado_en": "2026-12-09T15:04:05Z"
 }
 ```
@@ -151,7 +156,7 @@ Los UUID del ejemplo son ilustrativos. En el ejemplo, `limite = 2` solo para mos
 | `cobertura.obras_auditadas` | int | Igual a `obras_auditadas`. Cada corrida audita un número limitado de obras por titular y rota las demás en los meses siguientes. |
 | `resultados[]` | array | Un elemento por par (obra, modelo) del titular. La lista está paginada (§6). |
 | `resultados[].titulo` | string | Título actual de la obra. |
-| `resultados[].prueba` | `"exacta"` \| `"difusa"` | `exacta`: búsqueda del canario. `difusa`: similitud de texto (extensión futura). |
+| `resultados[].prueba` | `"exacta"` \| `"difusa"` | `exacta`: búsqueda del canario. `difusa`: similitud con la continuación real de un fragmento (extensión, solo si el servidor tiene `AUDITORIA_PRUEBA_DIFUSA=true`; ver `metodologia.md` §8 bis). Una prueba `difusa` llega como mucho a `indicio` en la práctica y siempre trae `canario_detectado: false`. |
 | `resultados[].nivel` | enum | Valores en §4.2. |
 | `resultados[].p_crudo` / `p_ajustado` | number | `p_ajustado` es el p-valor corregido con Holm sobre toda la familia preregistrada de la corrida. Puede ser muy pequeño, hasta del orden de `1e-300`; usar notación científica. Es `null` en `no_evaluado`. |
 | `resultados[].canario_detectado` | boolean | Compatibilidad: `true` si hubo al menos una detección del canario. |
@@ -169,7 +174,7 @@ Los UUID del ejemplo son ilustrativos. En el ejemplo, `limite = 2` solo para mos
 | `nivel` | Significado para el titular |
 |---|---|
 | `evidencia` | El modelo reprodujo el canario y el p-valor corregido es ≤ `alfa`, con controles limpios. Sirve como base de negociación, no como garantía legal. |
-| `indicio` | Hubo señal, pero no alcanza el umbral corregido. |
+| `indicio` | Hubo señal, pero no alcanza el umbral corregido. En la prueba `difusa`: la respuesta se parece a la continuación real más que a las de otras obras (p crudo ≤ `alfa`). |
 | `sin_hallazgos` | No se encontró reproducción. **No significa que no usaron la obra.** |
 | `invalido` | Un control de ese modelo falló en esta corrida, así que su resultado no cuenta ni como hallazgo ni como ausencia de hallazgo. |
 | `no_evaluado` | La corrida terminó (parcial o por presupuesto) antes de probar este par. |
@@ -249,7 +254,7 @@ datos de titulares reales.
 | `auditoria_activa` | leer, insertar, cambiar | `true` = consiente la auditoría. |
 | `correo_activo` | leer, insertar, cambiar | Informe mensual por correo. |
 | `idioma_informe` | leer, insertar, cambiar | `es`, `en`, ... o `null`. |
-| `modo_siembra` | leer, insertar, cambiar | `servido` (defecto) o `publicado`. El modo `publicado` es una extensión futura. |
+| `modo_siembra` | leer, insertar, cambiar | `servido` (defecto) o `publicado` (extensión, implementada: el canario no va en la copia servida y el titular lo publica con la nota de `GET /auditoria/canarios/nota/{obra}`, ver `contexto-para-p3.md` §6). |
 | `auditar_prohibidas` | solo leer | Reservado, sin efecto en la versión 1. |
 | `actualizado_en` | solo leer | |
 

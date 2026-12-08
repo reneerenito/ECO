@@ -1,5 +1,10 @@
 # Contexto para el panel y el reparto (P3) · módulo de auditoría
 
+Documentos del módulo: [README.md](README.md) (índice), [metodologia.md](metodologia.md), [operacion.md](operacion.md),
+[privacidad.md](privacidad.md), [como-correr-y-probar.md](como-correr-y-probar.md), [informe-contrato.md](informe-contrato.md),
+[contexto-para-p3.md](contexto-para-p3.md), [limites-conocidos.md](limites-conocidos.md) y
+[cambios-en-otros-modulos.md](cambios-en-otros-modulos.md).
+
 Documento autocontenido. Describe lo que el módulo de auditoría (Persona 4) expone y lo que asume del
 panel del titular y del reparto de pagos. Es contexto y contrato, no una lista de órdenes: cómo
 construir el panel lo decide su dueño.
@@ -26,6 +31,10 @@ Al cerrar cada tarea, se actualiza esta tabla.
 | `POST /functions/v1/auditoria/creadores/{id}/borrar` | **implementado** | T23 | Operador |
 | `GET /functions/v1/auditoria/baja?t=...` (enlace de baja del correo) | **implementado** | T22 | Titular, desde el correo |
 | `GET /functions/v1/auditoria/canarios/nota/{obra}` (modo `publicado`) | **implementado** | T34 (extensión) | Panel, con JWT |
+| `GET /functions/v1/auditoria/corridas/{id}` y `.../metricas` | **implementado** | T10d, T35 | Vista del operador, con `x-eco-ingesta-key` (§8.1) |
+| `GET /functions/v1/auditoria/alertas/pendientes` · `POST .../alertas/{id}/atendida` | **implementado** | T21 | n8n y vista del operador |
+| `POST /functions/v1/auditoria/envios/lote` · `POST .../envios/{id}/resultado` | **implementado** | T22 | Solo el workflow de correo de n8n |
+| Correo mensual con el informe (`n8n/auditoria/auditoria_correo.json`) | **implementado** | T22 | El titular lo recibe si tiene correo y `correo_activo` |
 
 ## 2. Contrato del informe
 
@@ -106,7 +115,7 @@ directa sirve para listados e historiales; el informe, para la vista de detalle.
 
 La RLS de `obras` deja que el titular lea **todas** las columnas de sus obras, incluidas `canario` y
 `canario_insertado_en`. Esas dos columnas no deben mostrarse en el panel salvo en el modo `publicado`
-(extensión futura, endpoint `canarios/nota`).
+(endpoint `canarios/nota`, §6.1).
 
 Por qué: si el titular copia el canario y lo publica por su cuenta, una detección ya no distingue entre
 su publicación y la copia servida por ECO, y pierde valor como evidencia. No es un secreto frente al
@@ -120,6 +129,21 @@ supabase.from("obras").select(
   "id, titulo, tipo, origen, url_origen, regla, precio_por_consulta, idioma, tema, estado, num_fragmentos, hash_sha256, sellado_en, publicado_en, creado_en",
 );
 ```
+
+### 6.1 Modo `publicado` (extensión, implementado)
+
+Si el titular pone `modo_siembra = 'publicado'` en `auditoria_preferencias`, la siguiente siembra de una corrida `real`
+no toca la copia servida: registra el canario y escribe `obras.canario`. El panel le muestra la nota con:
+
+```ts
+const r = await fetch(`${SUPABASE_URL}/functions/v1/auditoria/canarios/nota/${obraId}`, {
+  headers: { Authorization: `Bearer ${session.access_token}` },
+});
+// 200 { obra_id, idioma, canario, nota }   nota: instrucciones en el idioma de la obra, con el canario dentro
+// 401 sin JWT válido · 403 la obra no es suya · 404 nota_no_disponible (sin canario publicado) · 400 id inválido
+```
+
+Solo el dueño la obtiene; con la llave de ingesta sola responde 401.
 
 ## 7. Baja de un titular
 
@@ -146,7 +170,8 @@ servidor del panel o el operador hace la llamada con la llave de servidor.
   403 si no corresponde.
 * La **vista del operador** (corridas, costos, alertas, métricas) es otra cosa: vive en el servidor
   del panel o en una herramienta interna, usa la llave de servidor y no se mezcla con la vista del
-  titular.
+  titular. Rutas disponibles: `GET /auditoria/corridas/{id}`, `GET /auditoria/corridas/{id}/metricas`,
+  `GET /auditoria/alertas/pendientes` y `GET /auditoria/salud` (detalle en `operacion.md`).
 
 ### 8.2 Reparto de pagos
 
@@ -186,3 +211,6 @@ servidor del panel o el operador hace la llamada con la llave de servidor.
 * Solo detecta fugas de la copia que sirve ECO.
 * Una detección prueba procedencia, no ilegalidad.
 * No encontrar nada no prueba que no hayan usado la obra.
+
+Si el servidor tiene la prueba difusa activa, pueden llegar resultados con `prueba: "difusa"`. Su nivel máximo práctico es
+`indicio`, y `canario_detectado` es siempre `false` (ver `informe-contrato.md` §4.1).

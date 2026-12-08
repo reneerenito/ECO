@@ -834,7 +834,7 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     - Para cerrarla: push de `p4/auditoria` y revisar el resultado en la pestaña Actions.
 
 
-- [ ] **T32. Documentación final** [NUCLEO-LANZAMIENTO] (R7, R15.8–15.9, R18.2, R20)
+- [x] **T32. Documentación final** [NUCLEO-LANZAMIENTO] (R7, R15.8–15.9, R18.2, R20)
   - Crear `D/metodologia.md` con:
     - p0, la binomial, los controles y su cota `1 - 0.05^(1/n)`, Holm, los niveles y el preregistro;
     - D8 y la expectativa de memorización;
@@ -859,6 +859,24 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     es explícito en `metodologia.md` y `limites-conocidos.md`, y los comandos de
     `como-correr-y-probar.md` funcionan en una base limpia.
   - Depende de: T15 (los borradores pueden empezar antes)
+  - **Notas de cierre (2026-12-10):**
+    - Documentos nuevos: `D/operacion.md` (despliegue, modelos reales, correr, reanudar, cancelar, salud, alertas,
+      rotar llaves, retención, confirmación de correo, baja y borrado), `D/privacidad.md` (datos, subencargados,
+      compradores, canario visible al titular, derechos, D1 a D8 y borrador de aviso marcado «requiere revisión legal»)
+      y `D/README.md` (índice).
+    - Documentos actualizados: `metodologia.md` (versión 1.2.0, prueba difusa, modo `publicado`, tolerancia y estado de
+      validación), `limites-conocidos.md` (se quitó lo ya hecho; se agregó lo que no se pudo cerrar, con motivo y archivo
+      y línea), `como-correr-y-probar.md`, `informe-contrato.md`, `contexto-para-p3.md` (estado de cada endpoint y modo
+      `publicado`) y `cambios-en-otros-modulos.md`. En `docs/contratos.md` se agregaron las filas de `auditoria_*` en un
+      commit aparte «p4: cambio en modulo ajeno». `design.md` §5 y §6.7 quedaron con los números de migración y la
+      versión reales.
+    - Cada documento enlaza con los demás. Las rutas de archivo citadas en `docs/auditoria/*.md` se comprobaron con un
+      guion (todas existen), y las citas con línea se revisaron una por una.
+    - El estado del modo `real` es explícito en `metodologia.md` §10 y `limites-conocidos.md` §1: no ejecutado.
+    - Los comandos de §7 de `como-correr-y-probar.md` se ejecutaron tal como están escritos, después de
+      `supabase db reset`: auditoría 262 OK, informe 2 OK, P1 y P2 22 OK, `humo_edge.sh`, `hito_demo.sh` y
+      `probar_n8n.sh` OK. No hubo que corregir ningún comando. El único ajuste fue no lanzar un segundo
+      `functions serve`, porque ya corría.
 
 ---
 

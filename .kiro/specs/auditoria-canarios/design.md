@@ -134,10 +134,13 @@ con nota de **Reversión** en el encabezado:
 |---|---|
 | `20261210000100_auditoria_tablas.sql` | Tipos, tablas, índices, RLS y políticas. |
 | `20261210000200_auditoria_funciones.sql` | Funciones SQL y triggers. |
-| `20261210000700_auditoria_vistas.sql` | `auditoria_metricas`. Número 0700 y no 0300: una migración nueva no puede tener número menor que otra ya aplicada (`supabase db push` la rechaza). |
+| `20261210001100_auditoria_vistas.sql` | `auditoria_metricas`. Número 1100 (antes previsto 0700): una migración nueva no puede tener número menor que otra ya aplicada (`supabase db push` la rechaza). |
 | `20261210000400_auditoria_plantillas_datos.sql` | Plantillas `es` y `en`. |
 | `20261210000450_auditoria_siembra.sql` | Siembra y retiro de canarios (§7.2). |
-| `20261210000500_auditoria_cron.sql` | Purga diaria con pg_cron, si existe la extensión. |
+| `20261210001200_auditoria_retencion.sql` | `auditoria_purgar_retencion(dias)` (antes prevista en la 0500). |
+| `20261210001300_auditoria_cron.sql` | Purga diaria con pg_cron (90 días fijos), si existe la extensión. |
+| `20261210001400_auditoria_plantilla_continuacion.sql` | Plantilla `prompt.continuacion` de la prueba difusa (§6.6). |
+| `20261210001500_auditoria_publicado.sql` | `auditoria_siembra_publicada` del modo `publicado` (§7.3). |
 | `20261210001000_auditoria_alta_creador.sql` | Corrección de `alta_creador` (§16). |
 | `20261210000800_auditoria_plantillas_anclaje_v2.sql` | `canario.anclaje` versión 2 con `{codigo}` (§7.1). |
 
@@ -505,7 +508,7 @@ sentido estricto.
 
 ### 6.7 Versión de metodología
 
-`VERSION_METODOLOGIA = "1.1.0"` (1.0.0 → 1.1.0: el anclaje del canario lleva el código de la obra). Se guarda en corrida y resultado y entra en el hash de configuración.
+`VERSION_METODOLOGIA = "1.2.0"` (1.0.0 → 1.1.0: el anclaje del canario lleva el código de la obra; 1.1.0 → 1.2.0: prueba difusa opcional, `AUDITORIA_PRUEBA_DIFUSA`, y tolerancia de 1e-9 al comparar con ln(alfa)). Se guarda en corrida y resultado y entra en el hash de configuración.
 Cambiar p0, la prueba, Holm, los niveles, D8 o los límites sube la versión.
 
 ## 7. Canarios [NUCLEO-DEMO] (R1, R2)

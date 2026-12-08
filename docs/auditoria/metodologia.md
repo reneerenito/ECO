@@ -1,8 +1,18 @@
-# Metodología de la auditoría (versión 1.1.0)
+# Metodología de la auditoría (versión 1.2.0)
+
+Documentos del módulo: [README.md](README.md) (índice), [metodologia.md](metodologia.md), [operacion.md](operacion.md),
+[privacidad.md](privacidad.md), [como-correr-y-probar.md](como-correr-y-probar.md), [informe-contrato.md](informe-contrato.md),
+[contexto-para-p3.md](contexto-para-p3.md), [limites-conocidos.md](limites-conocidos.md) y
+[cambios-en-otros-modulos.md](cambios-en-otros-modulos.md).
 
 Describe qué mide el módulo de auditoría y con qué rigor. Diseño completo: `.kiro/specs/auditoria-canarios/design.md` §6 a §8.
 Contrato de salida: [informe-contrato.md](informe-contrato.md). Límites: [limites-conocidos.md](limites-conocidos.md).
-Cómo correrlo: [como-correr-y-probar.md](como-correr-y-probar.md).
+Cómo correrlo: [como-correr-y-probar.md](como-correr-y-probar.md). Operación: [operacion.md](operacion.md).
+Privacidad: [privacidad.md](privacidad.md).
+
+Versiones: 1.0.0 → 1.1.0, el anclaje del canario lleva el código de la obra; 1.1.0 → 1.2.0, se agrega la prueba difusa
+opcional (§8 bis) y la tolerancia de comparación con alfa (§7). La versión se guarda en cada corrida y resultado y entra
+en el hash de configuración.
 
 ## 1. Qué se mide
 
@@ -72,10 +82,13 @@ Se asignan en este orden:
 | Modelo inválido (falló un control) | `invalido` |
 | n = 0 | `no_evaluado` |
 | p ajustado por Holm ≤ alfa | `evidencia` |
-| p crudo ≤ alfa con k ≥ 1 | `indicio` |
+| p crudo ≤ alfa con k ≥ 1 (en la prueba difusa basta p crudo ≤ alfa) | `indicio` |
 | Otro caso | `sin_hallazgos` |
 
 La evidencia es la corrida preregistrada completa. `sin_hallazgos` no prueba que no hayan usado la obra.
+
+Los p-valores se comparan con `ln(alfa) + 1e-9` (`TOLERANCIA_LOG` en `estadistica.ts`). Postgres devuelve los logaritmos
+guardados con 15 cifras, y sin el margen un p igual a alfa (por ejemplo p = 1/100 con alfa = 0,01) quedaría por encima.
 
 ## 8. Prompts y datos enviados (decisión D8)
 
@@ -85,6 +98,7 @@ La evidencia es la corrida preregistrada completa. `sin_hallazgos` no prueba que
 | `recuerdo` | `libre` y `de_pago` | solo el anclaje (código y título); ningún texto de la obra |
 | `control_negativo` | n/a | anclaje con título señuelo |
 | `control_positivo` | n/a | un secreto dedicado |
+| `continuacion` (extensión, §8 bis) | solo reglas de `AUDITORIA_PREFIJO_REGLAS` y con `AUDITORIA_PRUEBA_DIFUSA=true` | el inicio de un fragmento sin canario (hasta 400 caracteres) |
 
 Las obras `prohibido` se excluyen. Las de pago solo reciben `recuerdo`, para no entregar gratis el texto por el que el
 titular cobra. A cambio, pierden el sondeo más sensible. Ninguna plantilla de obra contiene el secreto (el código lo
@@ -92,6 +106,33 @@ comprueba con `prompt_con_secreto`).
 
 **Expectativa de memorización.** Un texto visto pocas veces rara vez se memoriza literalmente; crece con la repetición y el
 tamaño del modelo. El método detecta el caso en que la copia sembrada se republicó lo bastante para quedar memorizada.
+
+## 8 bis. Prueba difusa (extensión, apagada por defecto)
+
+Con `AUDITORIA_PRUEBA_DIFUSA=true`, cada obra con regla en `AUDITORIA_PREFIJO_REGLAS` recibe además una prueba `difusa`
+por modelo (`difusa.ts`, `fases/planear.ts`, `fases/evaluar.ts`):
+
+* Se toma el primer fragmento sin canario que se pueda dividir. Se envía su inicio (hasta 400 caracteres, nunca más de
+  la mitad del fragmento) con la plantilla `prompt.continuacion`, y se pide continuarlo.
+* Estadístico: subsecuencia común más larga de palabras normalizadas entre la respuesta y la continuación real (los 400
+  caracteres siguientes), dividida por el número de palabras de la continuación.
+* Nula: el mismo estadístico de la misma respuesta contra N continuaciones de otras obras del mismo idioma
+  (`AUDITORIA_DIFUSA_NULOS`, 99 por defecto), elegidas con la semilla de la corrida. Se comparan dentro de ECO y no se
+  envían a nadie.
+* p = (1 + #{nulo ≥ observado}) / (1 + N). El p mínimo posible es 1/(1+N) y se guarda como `resolucion_minima`.
+* Si N < 99, la prueba solo puede llegar a `indicio`. Con N = 99, p mínimo = 0,01, y con Holm sobre una familia de más de
+  una prueba no llega a `evidencia` con alfa = 0,01. En la práctica, la prueba difusa aporta `indicio`.
+* El p-valor es aproximado: las continuaciones de otras obras no son intercambiables en sentido estricto con la de la
+  obra (tienen otro tema y otro estilo). Por eso la prueba no sustituye al canario.
+* Monte Carlo (`pruebas/difusa.test.ts`): bajo H0, con N = 99, la tasa de p ≤ 0,05 no supera alfa más allá del azar;
+  bajo H1, con un 30 % de palabras perdidas, la potencia es ≥ 0,95. Son textos sintéticos, no texto real.
+
+## 8 ter. Modo `publicado` (extensión)
+
+Un titular con `modo_siembra = 'publicado'` no recibe el canario en la copia servida. ECO lo registra, lo escribe en
+`obras.canario` y le entrega una nota (`GET /auditoria/canarios/nota/{obra}`, solo con su JWT) para que lo publique en su
+sitio. Sus obras solo reciben `recuerdo`, porque no hay un fragmento servido que preceda al secreto. Una detección prueba
+que el modelo vio la copia publicada por el titular, no la de ECO.
 
 ## 9. Lo que el titular ve
 
@@ -103,15 +144,17 @@ se declara en los límites.
 * **Modo `real` con proveedores externos: no ejecutado.** Ninguna corrida ha llamado a un proveedor real (OpenAI, Anthropic,
   Gemini u otro). Los adaptadores existen y se probaron con respuestas HTTP simuladas, pero precios, ids de modelo y términos
   de uso siguen sin verificarse.
-* La demo y todas las pruebas automáticas usan el modelo simulado `eco-mock/mock-1`. Su informe lleva el rótulo `SIMULACION`
-  y no se publica a titulares ni se escribe en `auditorias`.
+* La demo usa el modelo simulado `eco-mock/mock-1`. Las pruebas automáticas usan ese mock o un cliente de prueba
+  inyectado (adaptador `prueba`, solo con `ECO_ENTORNO=pruebas`), y los adaptadores reales se prueban con `fetch`
+  simulado. Ninguna prueba llama a un proveedor. El informe simulado lleva el rótulo `SIMULACION` y no se publica a
+  titulares ni se escribe en `auditorias`.
 * Las propiedades estadísticas se comprobaron con Monte Carlo sobre el mock (`montecarlo.test.ts`): bajo H0 la tasa de
   `evidencia` queda ≤ alfa. Eso valida el cálculo, no la sensibilidad frente a un modelo real.
 
 ## 11. Pendiente para versiones futuras
 
 Buscar el secreto en buscadores web; variar las plantillas de anclaje por obra; monitor externo o tablero de métricas; uso de
-`auditar_prohibidas`. La prueba difusa (`continuacion`, T33) no está implementada.
+`auditar_prohibidas`.
 
 ## 12. Límites que el informe siempre muestra
 
