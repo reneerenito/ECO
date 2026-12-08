@@ -755,12 +755,23 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     - con q conocida, la potencia queda dentro del intervalo al 99 %.
   - Depende de: T5, T8
 
-- [ ] **T28. Reanudación y Holm por lotes a escala** [NUCLEO-LANZAMIENTO] (R5.5, R10.5–10.7, R21.8)
+- [x] **T28. Reanudación y Holm por lotes a escala** [NUCLEO-LANZAMIENTO] (R5.5, R10.5–10.7, R21.8)
   - `reanudacion.bd.test.ts`: aborta un lote a la mitad.
   - Holm en SQL con 5000 pruebas en lotes de 2000, comparado con `holmEnMemoria`.
   - **Terminado:** cada clave de idempotencia aparece una vez, ninguna queda `pendiente` y el Holm
     coincide.
   - Depende de: T10b, T10c
+  - **Notas de cierre (2026-12-10):** `pruebas_bd/reanudacion.bd.test.ts` tiene 2 pruebas.
+    - Lote que muere a la mitad: lotes de 3 sondeos; después de dos lotes normales, un tercero reserva 2 sondeos y
+      muere sin llamar a ningún modelo. Mientras su reserva vive, el proceso nuevo no los toca; al vencer, vuelven a
+      `pendiente` y se ejecutan una sola vez. Resultado: la corrida llega a `terminada/completada`, cada clave de
+      idempotencia aparece una vez y ninguna clave se llamó dos veces (9 sondeos, 9 llamadas), ninguno queda
+      `pendiente` o `reservado`, el costo es la suma de los sondeos, la reserva muerta queda en `costo_incierto_usd` y no
+      hay pruebas duplicadas ni sin evaluar.
+    - Holm con 5000 pruebas (50 obras × 50 modelos × 2 pruebas, mitad con empates) en 1 lote de ordenar y 3 de ajustar
+      (2000, 2000, 1000): la diferencia máxima con `holmEnMemoria` es menor que 1e-9, los 5000 rangos son distintos y
+      repetir los rangos ya aplicados no cambia ningún valor.
+    - Resultado: auditoría 244 pruebas OK, informe 2 OK, P1 y P2 22 OK.
 
 - [ ] **T29. Prueba de carga** [NUCLEO-LANZAMIENTO] (R21.9)
   - `carga.bd.test.ts` con 200 titulares × 1–10 obras, en modo simulado.
