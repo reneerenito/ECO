@@ -26,6 +26,10 @@ export interface ConfigAuditoria {
   timeoutMs: number;
   reintentosMax: number;
   urlPanel: string;
+  /** Base publica de las Edge Functions (enlace de baja del correo). Por defecto SUPABASE_URL + /functions/v1. */
+  urlFunciones: string;
+  /** Secreto del HMAC del enlace de baja. Nunca se registra. */
+  secretoBaja: string;
   informeLimitePorDefecto: number;
   informeLimiteMaximo: number;
   /** Llave de ingesta (x-eco-ingesta-key). Nunca se registra. */
@@ -80,6 +84,7 @@ export function leerEntornoDeDeno(): Entorno {
 function nombresOpcionales(): string[] {
   return [
     "ECO_PERMITIR_SIMULADO",
+    "ECO_URL_FUNCIONES",
     "AUDITORIA_PCT_MAX_POR_TITULAR",
     "AUDITORIA_PCT_ALERTA_COSTO",
     "AUDITORIA_PREFIJO_REGLAS",
@@ -184,12 +189,20 @@ export function validarConfig(env: Entorno): ResultadoConfig {
   if (dbUrl !== "" && !/^postgres(ql)?:\/\/\S+$/.test(dbUrl)) {
     l.invalidas.push("SUPABASE_DB_URL");
   }
-  l.obligatoria("SUPABASE_URL");
+  const supabaseUrl = l.obligatoria("SUPABASE_URL");
   l.obligatoria("SUPABASE_SERVICE_ROLE_KEY");
-  l.obligatoria("AUDITORIA_SECRETO_BAJA");
+  const secretoBaja = l.obligatoria("AUDITORIA_SECRETO_BAJA");
   const urlPanel = l.obligatoria("ECO_URL_PANEL");
   if (urlPanel !== "" && !/^https?:\/\/[^\s]+$/.test(urlPanel)) {
     l.invalidas.push("ECO_URL_PANEL");
+  }
+
+  let urlFunciones = vacio(env["ECO_URL_FUNCIONES"])
+    ? `${supabaseUrl.replace(/\/+$/, "")}/functions/v1`
+    : (env["ECO_URL_FUNCIONES"] as string).trim().replace(/\/+$/, "");
+  if (!/^https?:\/\/[^\s]+$/.test(urlFunciones)) {
+    if (!vacio(env["ECO_URL_FUNCIONES"])) l.invalidas.push("ECO_URL_FUNCIONES");
+    urlFunciones = "";
   }
 
   const alfa = l.numero("AUDITORIA_ALFA", null, 0, 0.5, false, true, true);
@@ -250,6 +263,8 @@ export function validarConfig(env: Entorno): ResultadoConfig {
     timeoutMs: l.numero("AUDITORIA_TIMEOUT_MS", 30_000, 100, 600_000, true),
     reintentosMax: l.numero("AUDITORIA_REINTENTOS_MAX", 3, 0, 20, true),
     urlPanel,
+    urlFunciones,
+    secretoBaja,
     informeLimitePorDefecto: l.numero("INFORME_LIMITE_POR_DEFECTO", 50, 1, 10_000, true),
     informeLimiteMaximo: l.numero("INFORME_LIMITE_MAXIMO", 200, 1, 10_000, true),
     ingestaSecret,

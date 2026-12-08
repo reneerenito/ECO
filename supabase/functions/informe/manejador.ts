@@ -190,7 +190,7 @@ export function crearManejadorInforme(deps: DepsInforme): (req: Request) => Prom
   };
 }
 
-interface Peticion {
+export interface Peticion {
   creadorId: string;
   mes: string | null;
   modo: "real" | "simulado";
@@ -199,7 +199,7 @@ interface Peticion {
   cursor: CursorInforme | null;
 }
 
-async function construirInforme(
+export async function construirInforme(
   deps: DepsInforme,
   q: ConsultasInforme,
   p: Peticion,

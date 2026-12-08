@@ -7,6 +7,13 @@ import { cargarCatalogo, type Ejecutor, rpcPostgres } from "./bd.ts";
 import { llavesFaltantes, type ResultadoConfig } from "./config.ts";
 import { VERSION_METODOLOGIA } from "./estadistica.ts";
 import { crearOExistente, detalleCorrida, ErrorCorrida } from "./corridas.ts";
+import {
+  darDeBajaDelCorreo,
+  prepararLote,
+  registrarResultado,
+  validarPeticionLote,
+  verificarTokenBaja,
+} from "./envios.ts";
 import { ErrorConfiguracion } from "./clientes/tipos.ts";
 import { crearMotor } from "./fases/motor.ts";
 import { faseSembrar } from "./fases/sembrar.ts";
@@ -57,6 +64,7 @@ export function crearManejador(deps: DepsServidor): (req: Request) => Promise<Re
         invalidas,
       });
     }
+    if (req.method === "GET" && rutaRelativa(req.url) === "/baja") return await baja(req, deps, config);
     const llave = req.headers.get("x-eco-ingesta-key");
     if (llave === null || !igualesSeguro(llave, config.ingestaSecret)) {
       return error(401, "no_autenticado", "Falta la llave de ingesta o no es valida.");
@@ -173,6 +181,22 @@ export function crearManejador(deps: DepsServidor): (req: Request) => Promise<Re
         return json(await borrarDatosDeCreador(deps.sql, depsMotor, idValido(m[1])));
       }
 
+      if (req.method === "POST" && ruta === "/envios/lote") {
+        const peticion = validarPeticionLote(await leerCuerpo(req));
+        return json(await prepararLote(deps.sql, config, peticion));
+      }
+
+      m = ruta.match(/^\/envios\/([^/]+)\/resultado$/);
+      if (req.method === "POST" && m) {
+        const id = idValido(m[1]);
+        const cuerpo = await leerCuerpo(req);
+        if (typeof cuerpo.ok !== "boolean") {
+          throw new ErrorCorrida(400, "parametro_invalido", "ok debe ser true o false.");
+        }
+        const texto = typeof cuerpo.error === "string" ? cuerpo.error : null;
+        return json(await registrarResultado(deps.sql, id, cuerpo.ok, texto));
+      }
+
       if (req.method === "GET" && ruta === "/alertas/pendientes") {
         return json({ alertas: await alertasPendientes(deps.sql) });
       }
@@ -198,6 +222,33 @@ export function crearManejador(deps: DepsServidor): (req: Request) => Promise<Re
       return error(500, "error_interno", "Error interno.");
     }
   };
+}
+
+/**
+ * `GET /auditoria/baja?t=` (R9.7): ruta publica, sin llave de ingesta; la autoriza el token HMAC con vencimiento.
+ * Pone `correo_activo = false` del titular del token. Repetirla es inocua.
+ */
+async function baja(
+  req: Request,
+  deps: DepsServidor,
+  config: NonNullable<ResultadoConfig["config"]>,
+): Promise<Response> {
+  const token = new URL(req.url).searchParams.get("t") ?? "";
+  const creadorId = await verificarTokenBaja(token, config.secretoBaja, Date.now() / 1000);
+  if (creadorId === null) return error(400, "token_invalido", "El enlace de baja no es valido o ya vencio.");
+  try {
+    await darDeBajaDelCorreo(deps.sql, config, creadorId);
+  } catch (e) {
+    if (e instanceof ErrorCorrida) return error(e.status, e.codigo, e.message);
+    registrar("error", "baja_fallida", { estado: e instanceof Error ? e.name : "desconocido" });
+    return error(500, "error_interno", "Error interno.");
+  }
+  registrar("info", "baja_de_correo", { creador_id: creadorId });
+  return json({
+    estado: "baja_registrada",
+    mensaje:
+      "Listo: no recibiras mas el correo mensual de ECO. / Done: you will no longer receive ECO's monthly email.",
+  });
 }
 
 function idValido(texto: string): string {

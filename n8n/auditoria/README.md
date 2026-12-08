@@ -5,6 +5,7 @@
 | `auditoria_corrida.json` | Crea la corrida del mes anterior (`POST /auditoria/corridas`) y llama a `POST /auditoria/corridas/{id}/avanzar` en bucle hasta `terminada`. Ante 409 `lote_en_curso` espera 30 s. Corta a los 50 min; el horario reanuda. | Día 1 a las 03:00 UTC, cada hora los días 1 a 7, y manual |
 | `auditoria_siembra.json` | Llama a `POST /auditoria/canarios/sembrar` con el cursor de cada respuesta hasta `pendientes = 0`. | Cada 6 horas y manual |
 | `auditoria_alertas.json` | Cada 15 min: `GET /auditoria/alertas/pendientes`, un correo por alerta al operador y `POST /auditoria/alertas/{id}/atendida` solo si el correo salió. | Cada 15 minutos y manual |
+| `auditoria_correo.json` | Día 8 (09:00 UTC) y cada hora del 9 al 14: `POST /auditoria/envios/lote` devuelve el correo ya redactado, se envía por SMTP y se informa el resultado con `POST /auditoria/envios/{id}/resultado`. Repite hasta que el lote venga vacío. | Día 8, cada hora días 9 a 14, y manual |
 
 Configuración (nada de esto está en el JSON):
 

@@ -1,0 +1,525 @@
+{
+  "name": "ECO · Auditoría · correo mensual",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 8 * *"
+            }
+          ]
+        }
+      },
+      "id": "c01",
+      "name": "Día 8 a las 09:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 * 9-14 * *"
+            }
+          ]
+        }
+      },
+      "id": "c02",
+      "name": "Cada hora, días 9 a 14 (reanuda)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        60
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c03",
+      "name": "Ejecución manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0",
+              "name": "base_url",
+              "value": "={{ $vars.eco_base_url || $env.ECO_BASE_URL }}",
+              "type": "string"
+            },
+            {
+              "id": "a1",
+              "name": "correo_operador",
+              "value": "={{ $vars.eco_correo_operador || $env.ECO_CORREO_OPERADOR }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "remitente",
+              "value": "={{ $vars.eco_correo_remitente || $env.ECO_CORREO_REMITENTE }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "modo",
+              "value": "real",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "periodo",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "a5",
+              "name": "max_vueltas",
+              "value": 100,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c04",
+      "name": "Parámetros",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Parámetros').first().json.base_url }}/auditoria/envios/lote",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ modo: $('Parámetros').first().json.modo, periodo: $('Parámetros').first().json.periodo || null }) }}"
+      },
+      "id": "c05",
+      "name": "POST /envios/lote",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        60
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "eco-ingesta",
+          "name": "ECO · x-eco-ingesta-key"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "k1",
+              "leftValue": "={{ $json.envios.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c06",
+      "name": "¿Lote vacío?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        780,
+        60
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c07",
+      "name": "Fin",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "k2",
+              "leftValue": "={{ $runIndex }}",
+              "rightValue": "={{ $('Parámetros').first().json.max_vueltas }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c08",
+      "name": "¿Demasiadas vueltas?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        160
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c09",
+      "name": "Corte de seguridad",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "envios",
+        "options": {}
+      },
+      "id": "c10",
+      "name": "Un correo por elemento",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Parámetros').first().json.remitente }}",
+        "toEmail": "={{ $json.para_operador ? $('Parámetros').first().json.correo_operador : $json.destinatario }}",
+        "subject": "={{ $json.asunto }}",
+        "emailFormat": "text",
+        "text": "={{ $json.cuerpo }}",
+        "options": {}
+      },
+      "id": "c11",
+      "name": "Enviar correo (SMTP)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1560,
+        260
+      ],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "smtp": {
+          "id": "eco-smtp",
+          "name": "ECO · SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r0",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "r1",
+              "name": "error",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c12",
+      "name": "Resultado: enviado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1820,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r0",
+              "name": "ok",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "r1",
+              "name": "error",
+              "value": "={{ ($json.error && ($json.error.message || $json.error)) || 'fallo_smtp' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c13",
+      "name": "Resultado: falló",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1820,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Parámetros').first().json.base_url }}/auditoria/envios/{{ $('Un correo por elemento').item.json.id }}/resultado",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ok: $json.ok, error: $json.error ? String($json.error).slice(0, 200) : null }) }}"
+      },
+      "id": "c14",
+      "name": "POST /envios/{id}/resultado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2080,
+        260
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "eco-ingesta",
+          "name": "ECO · x-eco-ingesta-key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "Correo mensual del informe (design §12, R9). Día 8 y reanudación horaria hasta el 14: POST /auditoria/envios/lote devuelve el correo ya redactado (a titulares elegibles; en modo simulado solo al operador). Se envía por SMTP y se informa cada resultado con POST /auditoria/envios/{id}/resultado; un fallo programa un reintento con espera creciente. Se repite hasta que el lote venga vacío. Sin lógica de negocio aquí: la elegibilidad, el texto y los reintentos viven en la función. Credenciales: «ECO · x-eco-ingesta-key» y «ECO · SMTP».",
+        "height": 220,
+        "width": 820
+      },
+      "id": "c15",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -380
+      ]
+    }
+  ],
+  "connections": {
+    "Día 8 a las 09:00 UTC": {
+      "main": [
+        [
+          {
+            "node": "Parámetros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cada hora, días 9 a 14 (reanuda)": {
+      "main": [
+        [
+          {
+            "node": "Parámetros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecución manual": {
+      "main": [
+        [
+          {
+            "node": "Parámetros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parámetros": {
+      "main": [
+        [
+          {
+            "node": "POST /envios/lote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /envios/lote": {
+      "main": [
+        [
+          {
+            "node": "¿Lote vacío?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Lote vacío?": {
+      "main": [
+        [
+          {
+            "node": "Fin",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Demasiadas vueltas?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Demasiadas vueltas?": {
+      "main": [
+        [
+          {
+            "node": "Corte de seguridad",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Un correo por elemento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Un correo por elemento": {
+      "main": [
+        [
+          {
+            "node": "Enviar correo (SMTP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar correo (SMTP)": {
+      "main": [
+        [
+          {
+            "node": "Resultado: enviado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resultado: falló",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado: enviado": {
+      "main": [
+        [
+          {
+            "node": "POST /envios/{id}/resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado: falló": {
+      "main": [
+        [
+          {
+            "node": "POST /envios/{id}/resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /envios/{id}/resultado": {
+      "main": [
+        [
+          {
+            "node": "POST /envios/lote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

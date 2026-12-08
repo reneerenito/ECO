@@ -6,7 +6,9 @@
 #   C. ante 409 `lote_en_curso` espera 30 s y continua; con `max_minutos = 0` corta sin terminar;
 #   D. el workflow de siembra siembra las obras pendientes;
 #   E. el workflow de alertas envia un correo por alerta pendiente al operador y la marca atendida; si el SMTP
-#      falla, la alerta sigue pendiente.
+#      falla, la alerta sigue pendiente;
+#   F. el workflow de correo manda el informe real a titulares elegibles, un fallo SMTP deja el envio pendiente con
+#      espera y al reanudar solo sale el que falto; no hay correo duplicado.
 # Requisitos: docker, deno 2, psql, python3, `supabase start`, `supabase db reset` y
 # `supabase functions serve --no-verify-jwt --env-file supabase/functions/.env` corriendo.
 # Uso, desde la raiz del repo:  bash supabase/functions/auditoria/herramientas/probar_n8n.sh
@@ -134,5 +136,44 @@ CORREOS=$(ls "$TMP/correos" | wc -l)
 [ "$ATENDIDAS" = "2" ] && [ "$CORREOS" = "2" ] && ok "la segunda vuelta envio la que faltaba" || falla "atendidas=$ATENDIDAS correos=$CORREOS"
 grep -q "X-Sumidero-Para: .*$CORREO_OPERADOR" "$TMP"/correos/mensaje_001.eml && ok "el correo va al operador" || falla "destinatario incorrecto"
 sql "delete from auditoria_alertas where clave like 'prueba_n8n_%'" >/dev/null
+
+echo "== F. correo mensual"
+kill "$PID_SMTP" 2>/dev/null || true; sleep 1
+python3 supabase/functions/auditoria/herramientas/smtp_sumidero.py "$PUERTO_SMTP" "$TMP/correos_f" 1 & PID_SMTP=$!
+sleep 1
+PERIODO_F="1999-05"
+sql "delete from auditoria_corridas where periodo='$PERIODO_F' and modo='real'" >/dev/null
+sql "delete from creadores where email like '%@correo-n8n-prueba.org'" >/dev/null
+psql "$DB" -q -v ON_ERROR_STOP=1 <<SQL
+with m as (select id from auditoria_modelos where proveedor = 'eco-mock' limit 1),
+c as (insert into auditoria_corridas (periodo, modo, estado, fase, alfa, semilla, hash_configuracion, version_metodologia,
+        presupuesto_max_usd, pct_max_por_titular)
+      values ('$PERIODO_F', 'real', 'completada', 'terminada', 0.01, 1, 'x', '1.1.0', 2, 100) returning id),
+t as (insert into creadores (nombre, email) values ('Titular correo n8n 1', 'uno@correo-n8n-prueba.org'),
+                                                   ('Titular correo n8n 2', 'dos@correo-n8n-prueba.org') returning id),
+p as (insert into auditoria_preferencias (creador_id, auditoria_activa) select id, true from t),
+o as (insert into obras (creador_id, titulo, hash_sha256, regla, estado, num_fragmentos)
+      select id, 'Obra correo n8n', md5(id::text) || md5(id::text), 'libre', 'lista', 1 from t returning id, creador_id)
+insert into auditoria_resultados (corrida_id, modo, creador_id, obra_id, modelo_id, prueba, version_metodologia, nivel,
+                                  visible_titular)
+select c.id, 'real', o.creador_id, o.id, m.id, 'exacta', '1.1.0', 'sin_hallazgos', true from c, o, m;
+SQL
+preparar n8n/auditoria/auditoria_correo.json wfF real "$PERIODO_F" -
+ejecutar wfF || { tail -20 "$TMP/salida_wfF.txt"; falla "el workflow de correo termino con error"; }
+[ "$(ls "$TMP/correos_f" 2>/dev/null | wc -l)" = "1" ] && [ "$(sql "select count(*) from auditoria_envios where periodo='$PERIODO_F' and estado='enviado'")" = "1" ] \
+  && [ "$(sql "select count(*) from auditoria_envios where periodo='$PERIODO_F' and estado='pendiente' and intentos=1")" = "1" ] \
+  && ok "uno enviado y el otro quedo pendiente con espera tras el rechazo del SMTP" || falla "estado tras la primera vuelta"
+grep -q "Si no quieres recibir este correo mensual" "$TMP"/correos_f/mensaje_001.eml && grep -q "baja?t=" "$TMP"/correos_f/mensaje_001.eml \
+  && ok "el correo lleva el enlace de baja" || falla "falta el enlace de baja"
+ejecutar wfF || falla "la repeticion termino con error"
+[ "$(ls "$TMP/correos_f" | wc -l)" = "1" ] && ok "repetir antes de la espera no reenvia" || falla "reenvio"
+sql "update auditoria_envios set siguiente_intento_en = now() - interval '1 minute' where periodo='$PERIODO_F' and estado='pendiente'" >/dev/null
+ejecutar wfF || falla "la reanudacion termino con error"
+[ "$(ls "$TMP/correos_f" | wc -l)" = "2" ] && [ "$(sql "select count(*) from auditoria_envios where periodo='$PERIODO_F' and estado='enviado'")" = "2" ] \
+  && ok "la reanudacion envio solo el que faltaba (2 correos, 2 enviados)" || falla "estado tras reanudar"
+ejecutar wfF || falla "la ultima vuelta termino con error"
+[ "$(ls "$TMP/correos_f" | wc -l)" = "2" ] && ok "sin duplicados" || falla "duplicados"
+sql "delete from auditoria_corridas where periodo='$PERIODO_F' and modo='real'" >/dev/null
+sql "delete from creadores where email like '%@correo-n8n-prueba.org'" >/dev/null
 
 echo "== n8n: OK"

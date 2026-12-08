@@ -658,7 +658,7 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
       `modelo_caido`, `punta_a_punta` y `cancelar_salud`.
     - Resultado: auditoría 229 pruebas OK, informe 2 OK, `probar_n8n.sh` OK.
 
-- [ ] **T22. Correo mensual** [NUCLEO-LANZAMIENTO] (R9)
+- [x] **T22. Correo mensual** [NUCLEO-LANZAMIENTO] (R9)
   - Endpoints de envíos, token de baja HMAC, `GET /auditoria/baja` y `N/auditoria_correo.json`.
   - **Terminado:** las pruebas comprueban que:
     - hay un solo envío por (titular, periodo, modo);
@@ -669,6 +669,25 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     - la baja pone `correo_activo = false`.
     Además, `GET /auditoria/baja` figura como `implementado` en `D/contexto-para-p3.md`.
   - Depende de: T11, T21
+  - **Notas de cierre (2026-12-10):**
+    - `envios.ts` y rutas `POST /auditoria/envios/lote`, `POST /auditoria/envios/{id}/resultado` y `GET /auditoria/baja?t=`
+      (pública, sin llave; la autoriza el token). `config.ts` suma `urlFunciones` (`ECO_URL_FUNCIONES`, opcional; por
+      defecto `SUPABASE_URL/functions/v1`) y `secretoBaja`. `informe/manejador.ts` exporta `construirInforme` (cambio en
+      mi propio módulo) para redactar el correo con el mismo resumen y límites del informe.
+    - El lote crea una fila por titular elegible (correo, consentimiento, `correo_activo` y resultados visibles), reserva
+      hasta `max` envíos (10 min) y devuelve el correo ya redactado. Revisa de nuevo la elegibilidad al reservar. El
+      modo `simulado` crea una sola fila sin titular y el correo va al operador, con «SIMULACION» al inicio.
+    - Reintentos: espera de 15 min que se duplica hasta 6 h; 4 intentos y queda `fallido`. Un error se recorta a 200
+      caracteres y se le quitan los correos.
+    - Token de baja: `creador.vence.hmac` con HMAC-SHA256 y `AUDITORIA_SECRETO_BAJA`, 60 días, comparación en tiempo
+      constante. La baja no cambia el consentimiento de auditoría y cancela los envíos que no salieron.
+    - `N/auditoria_correo.json`: día 8 a las 09:00 UTC, cada hora del 9 al 14, o manual; repite hasta que el lote venga
+      vacío, con corte a 100 vueltas.
+    - Pruebas: `pruebas/envios.test.ts` (5) y `pruebas_bd/correo.bd.test.ts` (5): un solo envío por (titular, periodo,
+      modo), fallo con reintento, reanudar sin reenviar, correos simulados solo al operador, cuerpo sin secretos y baja.
+      `probar_n8n.sh` caso F con el SMTP local: un rechazo deja un envío pendiente y la reanudación manda solo el que
+      faltaba.
+    - Resultado: auditoría 239 pruebas OK, informe 2 OK, P1 y P2 22 OK, `probar_n8n.sh` OK.
 
 - [x] **T23. Consentimiento, retiro y borrado** [NUCLEO-LANZAMIENTO] (R15.4, R15.6–15.7)
   - Retiro de canarios al desactivar la auditoría, `POST /creadores/{id}/borrar` y
