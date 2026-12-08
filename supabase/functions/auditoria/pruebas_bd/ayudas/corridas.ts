@@ -46,6 +46,7 @@ export async function correrSimulada(
     /** Destino de los logs del motor; por defecto se descartan. */
     salidaRegistro?: (linea: string) => void;
   } = {},
+  maxLotes = 100,
 ): Promise<CorridaSimulada> {
   const config = configDePrueba({
     AUDITORIA_OBRAS_POR_TITULAR: "12",
@@ -77,7 +78,7 @@ export async function correrSimulada(
   const creada = await llamar(h, "POST", "/auditoria/corridas", { periodo, modo: "simulado", semilla: 4 });
   assertEquals(creada.status, 201, JSON.stringify(creada.cuerpo));
   const id = (creada.cuerpo.corrida as { id: string }).id;
-  for (let lotes = 0; lotes < 100; lotes++) {
+  for (let lotes = 0; lotes < maxLotes; lotes++) {
     const r = await llamar(h, "POST", `/auditoria/corridas/${id}/avanzar`);
     assertEquals(r.status, 200, JSON.stringify(r.cuerpo));
     if (r.cuerpo.terminada === true) return { id, periodo };

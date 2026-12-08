@@ -5,6 +5,11 @@ import { crearManejadorInforme } from "../../informe/manejador.ts";
 import { configDePrueba } from "./ayudas/fases.ts";
 import { borrarInformeSintetico, crearInformeSintetico, crearUsuarioAuth } from "./ayudas/informe.ts";
 import { conectar, hexAleatorio, SIN_BD, type Sql } from "./ayudas/bd.ts";
+import { cargarOpenapi, esquemaRespuestaInforme, validar } from "../pruebas/ayudas/esquema_openapi.ts";
+
+// T30: cada respuesta de este archivo se valida contra docs/openapi.yaml (estricto: sin campos sin declarar)
+const OPENAPI = await cargarOpenapi();
+export const respuestasValidadas = { total: 0, porStatus: new Map<number, number>() };
 
 const opciones = { ignore: SIN_BD, sanitizeResources: false, sanitizeOps: false };
 const LLAVE = "secreto-falso-largo";
@@ -34,7 +39,12 @@ async function pedir(
   const r = await h(
     new Request(`http://localhost/functions/v1${ruta}`, { method: metodo, headers: cabeceras }),
   );
-  return { status: r.status, cuerpo: await r.json(), cabeceras: r.headers };
+  const cuerpo = await r.json();
+  const fallos = validar(OPENAPI, esquemaRespuestaInforme(OPENAPI, r.status), cuerpo, { estricto: true });
+  assertEquals(fallos, [], `la respuesta ${r.status} de ${metodo} ${ruta} no cumple docs/openapi.yaml`);
+  respuestasValidadas.total++;
+  respuestasValidadas.porStatus.set(r.status, (respuestasValidadas.porStatus.get(r.status) ?? 0) + 1);
+  return { status: r.status, cuerpo, cabeceras: r.headers };
 }
 
 function codigo(r: { cuerpo: Cuerpo }): string {
@@ -416,6 +426,17 @@ Deno.test({
     } finally {
       await borrarInformeSintetico(sql, a);
       await sql.end();
+    }
+  },
+});
+
+Deno.test({
+  name: "contrato (T30): todas las respuestas de este archivo cumplieron docs/openapi.yaml",
+  ...opciones,
+  fn: () => {
+    assert(respuestasValidadas.total >= 30, `solo se validaron ${respuestasValidadas.total} respuestas`);
+    for (const status of [200, 400, 401, 403, 404, 405]) {
+      assert((respuestasValidadas.porStatus.get(status) ?? 0) > 0, `ninguna respuesta ${status} validada`);
     }
   },
 });

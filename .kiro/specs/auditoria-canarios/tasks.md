@@ -782,10 +782,26 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     en 20 titulares al azar. Los resultados quedan anotados en `D/como-correr-y-probar.md`.
   - Depende de: T13, T19
 
-- [ ] **T30. Contrato contra openapi** [NUCLEO-LANZAMIENTO] (R8.8, R21.10)
+- [x] **T30. Contrato contra openapi** [NUCLEO-LANZAMIENTO] (R8.8, R21.10)
   - **Terminado:** `contrato.test.ts` valida las respuestas de `informe.bd.test.ts` contra el esquema de
     `docs/openapi.yaml`, y `redocly lint` no da errores.
   - Depende de: T11
+  - **Notas de cierre (2026-12-10):**
+    - `pruebas/ayudas/esquema_openapi.ts` lee `docs/openapi.yaml` con `@std/yaml` y valida `type`, `required`,
+      `properties`, `items`, `enum`, `nullable`, `format` (uuid, date-time), `pattern`, `minimum`, `maximum` y `$ref`
+      locales. En modo estricto, una propiedad no declarada es un fallo.
+    - `pruebas_bd/informe.bd.test.ts`: `pedir` valida **cada** respuesta contra el esquema que openapi declara para su
+      código (200 → `InformeAuditoria`, 4xx → `Error`), en modo estricto. Una prueba final exige al menos 30 respuestas
+      validadas y al menos una de cada código 200, 400, 401, 403, 404 y 405.
+    - `pruebas/contrato.test.ts` (3 pruebas): openapi declara esas respuestas, el ejemplo y el error de
+      `docs/auditoria/informe-contrato.md` cumplen el esquema, y el validador detecta tipo, enum, nullable, requeridos,
+      formato, propiedades extra y errores anidados.
+    - `deno task contrato:lint` corre `@redocly/cli@2.88.0 lint docs/openapi.yaml`: 0 errores y 11 avisos (falta
+      `operationId` en 5 operaciones, descripción en 3 tags, respuesta 4xx en 2 operaciones y `info.license`). Los avisos
+      son de todo el archivo, compartido con P1 y P2. No lo edité.
+    - De paso, `consentimiento_borrado.bd.test.ts` falló una vez en la suite completa: comparaba dos `Result` de
+      `postgres` con `assertEquals` y sus metadatos pueden diferir con los mismos datos. Ahora compara filas planas.
+    - Resultado: auditoría 248 pruebas OK, informe 2 OK, P1 y P2 22 OK.
 
 - [ ] **T31. Integración continua** [NUCLEO-LANZAMIENTO] (R16.5)
   - `.github/workflows/auditoria.yml` según design §18, con un `grep` que falle si aparecen ids o correos

@@ -68,6 +68,16 @@ async function corridaRealPublicada(sql: Sql, e: EscenarioFases) {
   return deps;
 }
 
+/** Copia las filas a objetos simples: el `Result` de postgres trae metadatos (columnas, sentencia) que pueden
+ * diferir entre dos consultas iguales y hacer fallar `assertEquals` aunque los datos sean identicos. */
+function filasPlanas(filas: readonly Record<string, unknown>[]): { id: string; contenido: string }[] {
+  const salida: { id: string; contenido: string }[] = [];
+  for (let i = 0; i < filas.length; i++) {
+    salida.push({ id: String(filas[i].id), contenido: String(filas[i].contenido) });
+  }
+  return salida;
+}
+
 Deno.test({
   name:
     "desactivar la auditoria a mitad de corrida marca omitido lo que falta y no llama al modelo por esas obras",
@@ -127,7 +137,7 @@ Deno.test({
       assertEquals([s2.cuerpo.retiradas, s2.cuerpo.sembradas], [2, 0]);
       const despues = await sql`
         select id, contenido from fragmentos where obra_id in (${e.obraLibre}, ${e.obraPago}) order by id`;
-      assertEquals(despues, originales);
+      assertEquals(filasPlanas(despues), filasPlanas(originales));
       const [o] = await sql`
         select count(*)::int as n from obras where id in (${e.obraLibre}, ${e.obraPago}) and canario is not null`;
       assertEquals(o.n, 0);
@@ -184,7 +194,7 @@ Deno.test({
       // fragmentos restaurados y obras.canario limpio; el titular y sus obras siguen existiendo
       const fragmentos =
         await sql`select id, contenido from fragmentos where obra_id = any(${obras}::uuid[]) order by id`;
-      assertEquals(fragmentos, originales);
+      assertEquals(filasPlanas(fragmentos), filasPlanas(originales));
       const [o] =
         await sql`select count(*)::int as n from obras where id = any(${obras}::uuid[]) and canario is null`;
       assertEquals(o.n, 3);
