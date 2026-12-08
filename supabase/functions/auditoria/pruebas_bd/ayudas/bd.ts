@@ -151,26 +151,7 @@ export async function codigoDeError(fn: () => Promise<unknown>): Promise<string 
   }
 }
 
-/** LlamarRpc sobre postgres: select * from public.<funcion>(arg => $1, ...). Solo para pruebas. */
-export function rpcPostgres(sql: Sql) {
-  return async (funcion: string, argumentos: Record<string, unknown>): Promise<Record<string, unknown>[]> => {
-    if (!/^auditoria_[a-z_]+$/.test(funcion)) throw new Error(`funcion no permitida: ${funcion}`);
-    const nombres = Object.keys(argumentos);
-    const partes: string[] = [];
-    const valores: unknown[] = [];
-    for (let i = 0; i < nombres.length; i++) {
-      if (!/^p_[a-z_]+$/.test(nombres[i])) throw new Error(`argumento no permitido: ${nombres[i]}`);
-      partes.push(`${nombres[i]} => $${i + 1}`);
-      const valor = argumentos[nombres[i]];
-      valores.push(valor === undefined ? null : valor);
-    }
-    // deno-lint-ignore no-explicit-any
-    const filas = await sql.unsafe(`select * from public.${funcion}(${partes.join(", ")})`, valores as any[]);
-    const salida: Record<string, unknown>[] = [];
-    for (const fila of filas) salida.push({ ...fila });
-    return salida;
-  };
-}
+export { rpcPostgres } from "../../bd.ts";
 
 /** Embedding determinista de 384 dimensiones a partir del SHA-256 del texto (normalizado). */
 export async function embeddingDePrueba(texto: string): Promise<number[]> {

@@ -271,7 +271,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
       lanza `prompt_con_secreto`.
     - La cota de costo se redondea hacia arriba a 6 decimales.
 
-- [ ] **T10a. Fases sembrar, planear y preregistrar** [NUCLEO-DEMO] (R1, R2.1–2.2, R2.5, R6, R10.1–10.2, R15.3–15.5b)
+- [x] **T10a. Fases sembrar, planear y preregistrar** [NUCLEO-DEMO] (R1, R2.1–2.2, R2.5, R6, R10.1–10.2, R15.3–15.5b)
   - `A/fases/sembrar.ts`, `A/fases/planear.ts`, `A/fases/preregistrar.ts` y `A/fases/motor.ts`. El motor
     despacha por fase y guarda el cursor y el avance de fase en la misma transacción.
   - Planear crea pruebas, sondeos, controles negativos (1:1, con mínimo) y un control positivo por
@@ -284,6 +284,17 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     - un titular sin consentimiento no tiene canarios ni sondeos.
   - **Terminado:** la prueba pasa.
   - Depende de: T2, T3, T7, T8, T9
+  - **Notas de cierre (2026-12-08):**
+    - `fases_planeacion.bd.test.ts` tiene 11 pruebas (la de conteos corre en `simulado` y en `real`).
+    - El motor (`fases/motor.ts`) toma el arriendo, relee la corrida con bloqueo y guarda cursor y avance
+      de fase en la misma transacción del lote. Las fases con llamadas externas (`ejecutar`) tendrán
+      `transaccional = false`.
+    - Acceso a la base con el cliente `postgres` (`bd.ts`): en producción necesita `SUPABASE_DB_URL`
+      (la inyecta Supabase); su validación en `config.ts` queda para T10d.
+    - Los controles solo se crean si hay sondeos de obras. Un titular que ya tiene pruebas en la corrida
+      conserva sus obras al replanear (no se vuelve a seleccionar).
+    - El `hash_prompts` no coincide entre dos corridas porque el control positivo lleva un secreto
+      aleatorio; sí coinciden los hashes de los prompts de obra y de control negativo.
 
 - [ ] **T10b. Fase ejecutar con reservas y presupuesto global** [NUCLEO-DEMO] (R3.7, R8, R10.4–10.7, R12.2–12.4)
   - `A/fases/ejecutar.ts`: arriendo, reserva por lotes, llamada al `ClienteModelo`, detector y guardado
