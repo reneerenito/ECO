@@ -173,7 +173,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     `[0-9A-Z]{4}(-[0-9A-Z]{4}){3}` en `es` y en `en`.
   - Depende de: T1
 
-- [ ] **T4. Configuración, plantillas y registro** [NUCLEO-DEMO] (R16.1–2, R17.3–6, R14.1)
+- [x] **T4. Configuración, plantillas y registro** [NUCLEO-DEMO] (R16.1–2, R17.3–6, R14.1)
   - `A/config.ts`: valida la configuración y devuelve la lista de faltantes sin valores.
   - `A/plantillas.ts`: render con marcadores, respaldo de idioma y comprobación de claves al arrancar.
   - `A/registro.ts`: lista permitida de campos y filtros de design §14.
