@@ -7,6 +7,7 @@ function entornoValido(): Record<string, string> {
     INGESTA_SECRET: "secreto-falso-largo",
     SUPABASE_URL: "http://localhost:54321",
     SUPABASE_SERVICE_ROLE_KEY: "llave-falsa",
+    SUPABASE_DB_URL: "postgresql://postgres:falsa@localhost:54322/postgres",
     AUDITORIA_ALFA: "0.01",
     AUDITORIA_PRESUPUESTO_MAX_USD: "2.00",
     AUDITORIA_CONSENTIMIENTO_POR_DEFECTO: "opt_in",
@@ -125,4 +126,15 @@ Deno.test("llavesFaltantes lista nombres de modelos activos sin llave", () => {
   );
   assertEquals(r.faltantes, ["AUDITORIA_LLAVE_B"]);
   assertEquals(r.invalidas.length, 2);
+});
+
+Deno.test("SUPABASE_DB_URL es obligatoria, debe ser una URL de postgres y no aparece en los errores", () => {
+  const env = entornoValido();
+  env.SUPABASE_DB_URL = "mysql://x";
+  const r = validarConfig(env);
+  assertEquals(r.config, null);
+  assertEquals(r.invalidas, ["SUPABASE_DB_URL"]);
+  assert(!JSON.stringify(r).includes("mysql"));
+  delete env.SUPABASE_DB_URL;
+  assertEquals(validarConfig(env).faltantes, ["SUPABASE_DB_URL"]);
 });

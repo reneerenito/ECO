@@ -5,6 +5,7 @@ import type { CatalogoPlantillas } from "../plantillas.ts";
 import type { LlamarRpc, SembradorCanario } from "../sembrador.ts";
 import type { ModoCorrida } from "../seleccion.ts";
 import type { ClienteModelo } from "../clientes/tipos.ts";
+import type { ConfigMock } from "../clientes/mock.ts";
 import type { OpcionesFabrica } from "../clientes/fabrica.ts";
 
 export const LOTE_TITULARES_PLANEAR = 50;
@@ -38,6 +39,8 @@ export interface DepsMotor {
   modelosIds?: string[];
   /** Opciones de la fabrica de clientes (configMock, clientePrueba, constructores). Las usa `ejecutar`. */
   opcionesFabrica?: OpcionesFabrica;
+  /** Construye la configuracion del mock de una corrida simulada (anclajes de sus canarios). */
+  configMockDe?: (corridaId: string) => Promise<ConfigMock>;
   /** Cliente inyectado (solo entorno `pruebas`); ver `crearMotor({ clientePrueba })`. */
   clientePrueba?: ClienteModelo;
   /** Opciones de `conReintentos` (espera base, tope, reloj); solo las pruebas las cambian. */
@@ -68,6 +71,8 @@ export interface ResultadoFase {
   terminada: boolean;
   /** Cursor para el siguiente lote de la misma fase (null si termino o no usa cursor). */
   cursor: string | null;
+  /** Fase a la que pasa la corrida si difiere de `Fase.siguiente` (p. ej. una corrida cancelada no se publica). */
+  faseSiguiente?: string;
   /** Cursor con el que arranca la fase siguiente (p. ej. `holm_ordenar` deja '0' para `holm_ajustar`). */
   cursorSiguiente?: string | null;
   /** Unidades de trabajo que faltan en esta fase. */

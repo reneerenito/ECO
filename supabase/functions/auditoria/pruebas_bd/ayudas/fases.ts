@@ -19,6 +19,7 @@ export function configDePrueba(cambios: Record<string, string> = {}): ConfigAudi
     INGESTA_SECRET: "secreto-falso-largo",
     SUPABASE_URL: "http://localhost:54321",
     SUPABASE_SERVICE_ROLE_KEY: "llave-falsa",
+    SUPABASE_DB_URL: "postgresql://postgres:falsa@localhost:54322/postgres",
     AUDITORIA_ALFA: "0.01",
     AUDITORIA_PRESUPUESTO_MAX_USD: "2.00",
     AUDITORIA_CONSENTIMIENTO_POR_DEFECTO: "opt_in",

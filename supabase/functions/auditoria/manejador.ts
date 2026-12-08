@@ -1,0 +1,215 @@
+// Manejador HTTP de la Edge Function `auditoria` (design §10, §13). Se separa de `index.ts` para poder
+// probarlo con objetos Request sin levantar un servidor. Toda ruta protegida exige `x-eco-ingesta-key`,
+// comparada en tiempo constante. Ninguna respuesta incluye secretos, prompts ni respuestas de modelos.
+import { CORS, error, igualesSeguro, json } from "../_shared/http.ts";
+import { cargarCatalogo, type Ejecutor, rpcPostgres } from "./bd.ts";
+import type { ResultadoConfig } from "./config.ts";
+import { crearOExistente, detalleCorrida, ErrorCorrida } from "./corridas.ts";
+import { ErrorConfiguracion } from "./clientes/tipos.ts";
+import { crearMotor } from "./fases/motor.ts";
+import { faseSembrar } from "./fases/sembrar.ts";
+import { type ContextoFase, type DepsMotor, ErrorMotor, UUID_NULO } from "./fases/tipos.ts";
+import { registrar } from "./registro.ts";
+import type { ModoCorrida } from "./seleccion.ts";
+
+export interface DepsServidor {
+  resultadoConfig: ResultadoConfig;
+  sql: Ejecutor;
+  /** Resto de las dependencias del motor (sembrador, clientes, mock). `sql` y `config` los pone el manejador. */
+  motor: Omit<DepsMotor, "sql" | "config">;
+}
+
+const PATRON_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function leerCuerpo(req: Request): Promise<Record<string, unknown>> {
+  const texto = await req.text();
+  if (texto.trim() === "") return {};
+  try {
+    const valor = JSON.parse(texto);
+    if (valor === null || typeof valor !== "object" || Array.isArray(valor)) throw new Error("no objeto");
+    return valor as Record<string, unknown>;
+  } catch {
+    throw new ErrorCorrida(400, "parametro_invalido", "El cuerpo debe ser un objeto JSON.");
+  }
+}
+
+/** Parte de la ruta que sigue al segmento `auditoria`, por ejemplo `/corridas/{id}/avanzar`. */
+export function rutaRelativa(url: string): string {
+  const ruta = new URL(url).pathname.replace(/\/+$/, "");
+  const i = ruta.indexOf("/auditoria");
+  if (i < 0) return ruta === "" ? "/" : ruta;
+  const resto = ruta.slice(i + "/auditoria".length);
+  return resto === "" ? "/" : resto;
+}
+
+export function crearManejador(deps: DepsServidor): (req: Request) => Promise<Response> {
+  return async (req: Request): Promise<Response> => {
+    if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+    const { config, faltantes, invalidas } = deps.resultadoConfig;
+    if (config === null) {
+      return error(500, "configuracion_invalida", "Falta configuracion en el servidor.", {
+        faltantes,
+        invalidas,
+      });
+    }
+    const llave = req.headers.get("x-eco-ingesta-key");
+    if (llave === null || !igualesSeguro(llave, config.ingestaSecret)) {
+      return error(401, "no_autenticado", "Falta la llave de ingesta o no es valida.");
+    }
+
+    const ruta = rutaRelativa(req.url);
+    const depsMotor: DepsMotor = { ...deps.motor, sql: deps.sql, config };
+    try {
+      let m: RegExpMatchArray | null;
+
+      if (req.method === "POST" && ruta === "/corridas") {
+        const cuerpo = await leerCuerpo(req);
+        const semilla = cuerpo.semilla === undefined || cuerpo.semilla === null
+          ? null
+          : Number(cuerpo.semilla);
+        const { corrida, creada } = await crearOExistente(
+          deps.sql,
+          config,
+          {
+            periodo: String(cuerpo.periodo ?? ""),
+            modo: String(cuerpo.modo ?? "") as ModoCorrida,
+            semilla,
+          },
+          {
+            ...deps.motor.opcionesFabrica,
+            clientePrueba: deps.motor.clientePrueba ?? deps.motor.opcionesFabrica?.clientePrueba,
+          },
+        );
+        return json({ creada, corrida }, creada ? 201 : 200);
+      }
+
+      m = ruta.match(/^\/corridas\/([^/]+)$/);
+      if (req.method === "GET" && m) {
+        return json(await detalleCorrida(deps.sql, idValido(m[1])));
+      }
+
+      m = ruta.match(/^\/corridas\/([^/]+)\/avanzar$/);
+      if (req.method === "POST" && m) {
+        const id = idValido(m[1]);
+        try {
+          const r = await crearMotor(depsMotor).avanzar(id);
+          const d = await detalleCorrida(deps.sql, id);
+          return json({
+            fase: d.fase,
+            fase_ejecutada: r.fase,
+            estado: d.estado,
+            pendientes: r.pendientes,
+            terminada: d.terminada,
+          });
+        } catch (e) {
+          if (e instanceof ErrorMotor && e.codigo === "corrida_terminada") {
+            // repetir `avanzar` sobre una corrida terminada no hace nada ni llama a modelos
+            const d = await detalleCorrida(deps.sql, id);
+            if (d.terminada) return json({ fase: d.fase, estado: d.estado, pendientes: 0, terminada: true });
+            return error(409, "corrida_no_avanzable", `La corrida esta ${d.estado}.`);
+          }
+          throw e;
+        }
+      }
+
+      if (req.method === "POST" && ruta === "/canarios/sembrar") {
+        const cuerpo = await leerCuerpo(req);
+        const modo = String(cuerpo.modo ?? "real");
+        if (modo !== "real" && modo !== "simulado") {
+          throw new ErrorCorrida(400, "parametro_invalido", "modo debe ser real o simulado.");
+        }
+        if (modo === "simulado" && config.entorno === "produccion" && !config.permitirSimulado) {
+          throw new ErrorCorrida(
+            400,
+            "modo_no_permitido",
+            "El modo simulado esta deshabilitado en produccion.",
+          );
+        }
+        const cursor = cuerpo.cursor === undefined || cuerpo.cursor === null ? null : String(cuerpo.cursor);
+        if (cursor !== null && !PATRON_UUID.test(cursor)) {
+          throw new ErrorCorrida(400, "parametro_invalido", "cursor no es valido.");
+        }
+        const r = await sembrarLote(deps, depsMotor, modo, cursor);
+        return json(r);
+      }
+
+      if (req.method === "POST" && ruta === "/canarios/retirar") {
+        const cuerpo = await leerCuerpo(req);
+        const obraId = String(cuerpo.obra_id ?? "");
+        if (!PATRON_UUID.test(obraId)) {
+          throw new ErrorCorrida(400, "parametro_invalido", "obra_id debe ser un UUID.");
+        }
+        const [canario] = await deps.sql`
+          select siembra from auditoria_canarios
+           where obra_id = ${obraId}::uuid and tipo = 'real' and retirado_en is null`;
+        const modo: ModoCorrida = canario && canario.siembra === "simulada" ? "simulado" : "real";
+        const resultado = await depsMotor.fabricaSembrador(rpcPostgres(deps.sql), modo).retirar(obraId);
+        return json({ estado: resultado.estado, embedding_pendiente: resultado.embeddingPendiente });
+      }
+
+      return error(404, "ruta_no_encontrada", `${req.method} ${ruta} no existe.`);
+    } catch (e) {
+      if (e instanceof ErrorCorrida) return error(e.status, e.codigo, e.message);
+      if (e instanceof ErrorMotor) {
+        if (e.codigo === "lote_en_curso") return error(409, e.codigo, "Otra invocacion tiene la corrida.");
+        if (e.codigo === "corrida_inexistente") {
+          return error(404, "corrida_no_encontrada", "La corrida no existe.");
+        }
+        return error(409, e.codigo, e.message);
+      }
+      if (e instanceof ErrorConfiguracion) return error(400, e.codigo, e.message);
+      registrar("error", "error_inesperado", { estado: e instanceof Error ? e.name : "desconocido" });
+      return error(500, "error_interno", "Error interno.");
+    }
+  };
+}
+
+function idValido(texto: string): string {
+  if (!PATRON_UUID.test(texto)) throw new ErrorCorrida(400, "parametro_invalido", "El id no es un UUID.");
+  return texto;
+}
+
+/** Un lote de siembra fuera de corrida: reutiliza la fase `sembrar` con una corrida de contexto. */
+async function sembrarLote(
+  deps: DepsServidor,
+  depsMotor: DepsMotor,
+  modo: ModoCorrida,
+  cursor: string | null,
+): Promise<Record<string, unknown>> {
+  const catalogo = await cargarCatalogo(deps.sql);
+  const r = await deps.sql.begin(async (tx) => {
+    const ctx: ContextoFase = {
+      sql: tx as unknown as Ejecutor,
+      deps: depsMotor,
+      config: depsMotor.config,
+      corrida: {
+        id: UUID_NULO,
+        periodo: "0000-00",
+        modo,
+        estado: "en_curso",
+        fase: "sembrar",
+        alfa: depsMotor.config.alfa,
+        semilla: 0,
+        presupuestoMaxUsd: 0,
+        pctMaxPorTitular: 0,
+        costoUsd: 0,
+        costoInciertoUsd: 0,
+        cursorFase: cursor,
+        cancelacionPedida: false,
+        preregistradaEn: null,
+      },
+      loteId: crypto.randomUUID(),
+      catalogo,
+    };
+    return await faseSembrar.lote(ctx);
+  });
+  return {
+    terminada: r.terminada,
+    pendientes: r.pendientes,
+    cursor: r.cursor,
+    sembradas: r.conteo?.sembradas ?? 0,
+    retiradas: r.conteo?.retiradas ?? 0,
+    omitidas: r.conteo?.omitidas ?? 0,
+    existentes: r.conteo?.existentes ?? 0,
+  };
+}

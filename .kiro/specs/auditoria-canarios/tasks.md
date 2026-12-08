@@ -355,7 +355,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
       desplazan a las demás en la familia de Holm. El nivel `invalido` lo asigna `resumir` (T10d).
     - `holm_ordenar` deja `cursor_fase = '0'` para `holm_ajustar` con `ResultadoFase.cursorSiguiente`.
 
-- [ ] **T10d. Fases resumir, cerrar y publicar, y endpoints de `auditoria`** [NUCLEO-DEMO] (R4, R7.2, R12.1, R12.5, R13.1–13.2, R13.5)
+- [x] **T10d. Fases resumir, cerrar y publicar, y endpoints de `auditoria`** [NUCLEO-DEMO] (R4, R7.2, R12.1, R12.5, R13.1–13.2, R13.5)
   - `A/fases/resumir.ts`: niveles y conteos.
   - `A/fases/cerrar.ts`: estados `completada`, `parcial` y `abortada_presupuesto`.
   - `A/fases/publicar.ts`: escribe `auditorias` solo en modo `real` y marca `visible_titular`.
@@ -375,6 +375,22 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     - repetir `avanzar` sobre una corrida terminada no llama al modelo.
   - **Terminado:** la prueba pasa.
   - Depende de: T10c
+  - **Notas de cierre (2026-12-09):**
+    - `endpoints_auditoria.bd.test.ts` tiene 8 pruebas, ejecutadas contra el manejador con objetos `Request`
+      (`manejador.ts`); `index.ts` solo arma las dependencias de producción y llama a `Deno.serve`.
+    - `config.ts` valida `SUPABASE_DB_URL` como obligatoria (debe ser `postgres://` o `postgresql://`; su
+      valor nunca aparece en los errores) y guarda `ingestaSecret` y `dbUrl`. También acepta
+      `AUDITORIA_MOCK_PROBABILIDAD` (defecto 0) y `AUDITORIA_MOCK_SEMILLA` para el mock de las corridas
+      simuladas lanzadas por la API.
+    - Decisiones conservadoras: `POST /corridas` valida los modelos con la fábrica al crear; con solo el
+      mock activo en modo `real` devuelve 400 con el código de la fábrica (`mock_no_permitido_en_real`);
+      sin modelos activos, 400 `sin_modelos_activos`. `cerrar` marca `abortada_presupuesto` si quedan
+      sondeos `pendiente` o `reservado` (ejecutar solo termina así por presupuesto), `parcial` si hay un
+      sondeo en `error` y `cancelada` (que no se publica) si se pidió cancelar.
+    - `avanzar` sobre una corrida con fase `terminada` responde 200 `terminada: true` sin llamar al modelo.
+    - `verify_jwt`: no hay sección de funciones en `supabase/config.jsonc` y las demás funciones se
+      despliegan con `--no-verify-jwt`; no se cambió ningún archivo de configuración. Local: `functions serve
+      --no-verify-jwt`.
 
 - [ ] **T11. Edge Function `informe`** [NUCLEO-DEMO] (R8)
   - `I/index.ts` y `I/consultas.ts`. `consultasInforme(db, creadorId, ...)` es el único punto de acceso

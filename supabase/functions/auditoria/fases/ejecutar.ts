@@ -210,6 +210,11 @@ export const faseEjecutar: Fase = {
       // un cliente por modelo; si no se puede construir, sus sondeos quedan en error (los demas siguen)
       const clientes = new Map<string, ClienteModelo | ErrorConfiguracion>();
       const opcionesFabrica = opcionesDeFabrica(ctx);
+      if (opcionesFabrica.configMock === undefined && ctx.deps.configMockDe !== undefined) {
+        let hayMock = false;
+        for (const modelo of modelos.values()) if (modelo.adaptador === "mock") hayMock = true;
+        if (hayMock) opcionesFabrica.configMock = await ctx.deps.configMockDe(ctx.corrida.id);
+      }
       for (const [id, modelo] of modelos) {
         try {
           const cliente = crearCliente(modelo, { modo: ctx.corrida.modo }, opcionesFabrica);

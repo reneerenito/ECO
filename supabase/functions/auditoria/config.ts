@@ -28,6 +28,13 @@ export interface ConfigAuditoria {
   urlPanel: string;
   informeLimitePorDefecto: number;
   informeLimiteMaximo: number;
+  /** Llave de ingesta (x-eco-ingesta-key). Nunca se registra. */
+  ingestaSecret: string;
+  /** Cadena de conexion directa a Postgres (SUPABASE_DB_URL). Nunca se registra. */
+  dbUrl: string;
+  /** Modelo mock de corridas simuladas lanzadas por la API: probabilidad de reproducir el canario. */
+  mockProbabilidad: number;
+  mockSemilla: number;
 }
 
 export interface ResultadoConfig {
@@ -47,6 +54,7 @@ export const VARIABLES_OBLIGATORIAS = [
   "INGESTA_SECRET",
   "SUPABASE_URL",
   "SUPABASE_SERVICE_ROLE_KEY",
+  "SUPABASE_DB_URL",
   "AUDITORIA_ALFA",
   "AUDITORIA_PRESUPUESTO_MAX_USD",
   "AUDITORIA_CONSENTIMIENTO_POR_DEFECTO",
@@ -89,6 +97,8 @@ function nombresOpcionales(): string[] {
     "AUDITORIA_REINTENTOS_MAX",
     "INFORME_LIMITE_POR_DEFECTO",
     "INFORME_LIMITE_MAXIMO",
+    "AUDITORIA_MOCK_PROBABILIDAD",
+    "AUDITORIA_MOCK_SEMILLA",
   ];
 }
 
@@ -169,7 +179,11 @@ export function validarConfig(env: Entorno): ResultadoConfig {
     l.invalidas.push("ECO_ENTORNO");
   }
 
-  l.obligatoria("INGESTA_SECRET");
+  const ingestaSecret = l.obligatoria("INGESTA_SECRET");
+  const dbUrl = l.obligatoria("SUPABASE_DB_URL");
+  if (dbUrl !== "" && !/^postgres(ql)?:\/\/\S+$/.test(dbUrl)) {
+    l.invalidas.push("SUPABASE_DB_URL");
+  }
   l.obligatoria("SUPABASE_URL");
   l.obligatoria("SUPABASE_SERVICE_ROLE_KEY");
   l.obligatoria("AUDITORIA_SECRETO_BAJA");
@@ -238,6 +252,10 @@ export function validarConfig(env: Entorno): ResultadoConfig {
     urlPanel,
     informeLimitePorDefecto: l.numero("INFORME_LIMITE_POR_DEFECTO", 50, 1, 10_000, true),
     informeLimiteMaximo: l.numero("INFORME_LIMITE_MAXIMO", 200, 1, 10_000, true),
+    ingestaSecret,
+    dbUrl,
+    mockProbabilidad: l.numero("AUDITORIA_MOCK_PROBABILIDAD", 0, 0, 1, false),
+    mockSemilla: l.numero("AUDITORIA_MOCK_SEMILLA", 1, 0, 2_147_483_647, true),
   };
 
   if (

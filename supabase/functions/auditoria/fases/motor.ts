@@ -15,6 +15,9 @@ import { fasePreregistrar } from "./preregistrar.ts";
 import { faseValidar } from "./validar.ts";
 import { faseEvaluar } from "./evaluar.ts";
 import { faseHolmAjustar, faseHolmOrdenar } from "./holm.ts";
+import { faseResumir } from "./resumir.ts";
+import { faseCerrar } from "./cerrar.ts";
+import { fasePublicar } from "./publicar.ts";
 import {
   type ContextoFase,
   type DepsMotor,
@@ -24,7 +27,7 @@ import {
   type ResultadoFase,
 } from "./tipos.ts";
 
-/** Fases implementadas, por nombre. Las siguientes tareas agregan `resumir`, `cerrar` y `publicar`. */
+/** Fases implementadas, por nombre. Orden de ejecucion: cada fase declara su siguiente. */
 export const FASES: Fase[] = [
   faseSembrar,
   fasePlanear,
@@ -34,9 +37,12 @@ export const FASES: Fase[] = [
   faseEvaluar,
   faseHolmOrdenar,
   faseHolmAjustar,
+  faseResumir,
+  faseCerrar,
+  fasePublicar,
 ];
 
-const ESTADOS_FINALES = ["completada", "parcial", "abortada_presupuesto", "fallida", "cancelada"];
+const ESTADOS_DEFINITIVOS = ["fallida", "cancelada"];
 
 export interface ResultadoAvance {
   corridaId: string;
@@ -94,7 +100,7 @@ async function guardarAvance(
 ): Promise<void> {
   const filas = resultado.terminada
     ? await ejecutor`
-        update auditoria_corridas set fase = ${fase.siguiente}, cursor_fase = ${
+        update auditoria_corridas set fase = ${resultado.faseSiguiente ?? fase.siguiente}, cursor_fase = ${
       resultado.cursorSiguiente ?? null
     }
          where id = ${corridaId}::uuid and lote_activo_id = ${loteId}::uuid
@@ -123,7 +129,8 @@ export function crearMotor(deps: DepsMotor, fases: Fase[] = FASES): Motor {
   return {
     async avanzar(corridaId: string): Promise<ResultadoAvance> {
       const inicial = await leerCorrida(deps.sql, corridaId, false);
-      if (ESTADOS_FINALES.indexOf(inicial.estado) >= 0) {
+      // `completada`, `parcial` y `abortada_presupuesto` todavia pasan por `publicar`; el resto es definitivo
+      if (inicial.fase === "terminada" || ESTADOS_DEFINITIVOS.indexOf(inicial.estado) >= 0) {
         throw new ErrorMotor("corrida_terminada", `la corrida esta ${inicial.estado}`);
       }
       const fase = buscarFase(inicial.fase, fases);
@@ -189,7 +196,7 @@ export function crearMotor(deps: DepsMotor, fases: Fase[] = FASES): Motor {
           corridaId,
           loteId,
           fase: fase.nombre,
-          faseSiguiente: resultado.terminada ? fase.siguiente : fase.nombre,
+          faseSiguiente: resultado.terminada ? (resultado.faseSiguiente ?? fase.siguiente) : fase.nombre,
           faseTerminada: resultado.terminada,
           pendientes: resultado.pendientes,
           conteo: resultado.conteo ?? {},
