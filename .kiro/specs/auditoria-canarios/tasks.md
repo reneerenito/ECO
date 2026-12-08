@@ -258,9 +258,17 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
   - Al reservar, marca `omitido` lo que perdió consentimiento o regla permitida.
   - Cada `PeticionModelo` lleva `clave` (la `clave_idempotencia` del sondeo) y `tipo` (el tipo de
     sondeo), según design §8.2.
+  - Cada llamada va dentro de `conReintentos` (design §8.4). Sus `reintentos` se guardan en el sondeo.
+  - `ReintentoDiferido` deja el sondeo en `pendiente` con `no_antes_de = ahora + esperaMs`, sin
+    marcarlo como error, y el lote sigue con otros sondeos.
+  - Si el adaptador devuelve `tokensEntrada` o `tokensSalida` en `null`, se cobra la `cota_usd` del
+    sondeo y se anota `error = 'tokens_estimados'`.
   - Prueba `A/pruebas_bd/fase_ejecutar.bd.test.ts`:
     - cada llamada al cliente recibe la `clave` y el `tipo` de su sondeo (cliente que registra las
       peticiones);
+    - un 429 con `Retry-After` mayor que el tope deja el sondeo `pendiente` con `no_antes_de` y sin
+      costo, y el siguiente lote no lo reserva antes de esa hora;
+    - con tokens `null`, el costo guardado es la cota y `error = 'tokens_estimados'`;
     - dos lotes concurrentes no toman el mismo sondeo;
     - repetir un lote no duplica costo ni resultados;
     - una reserva vencida vuelve a `pendiente` y su cota pasa a `costo_incierto_usd`;

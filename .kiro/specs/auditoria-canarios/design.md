@@ -85,9 +85,15 @@ publican.
 `config.ts` valida todo al arrancar. Si algo falta o es inválido, la función responde 500
 `configuracion_invalida` con la **lista de nombres**, sin valores; `salud` lo reporta.
 
+Reglas entre variables. Si una no se cumple, la variable nombrada se reporta como inválida:
+
+* `INFORME_LIMITE_POR_DEFECTO <= INFORME_LIMITE_MAXIMO`; si no, se reporta `INFORME_LIMITE_POR_DEFECTO`.
+* `AUDITORIA_RESERVA_SEGUNDOS > AUDITORIA_LOTE_MAX_SEGUNDOS`, para que una reserva no venza mientras su
+  lote sigue vivo; si no, se reporta `AUDITORIA_RESERVA_SEGUNDOS`.
+
 | Variable | Obligatoria | Ejemplo / defecto | Notas |
 |---|---|---|---|
-| `ECO_ENTORNO` | sí | `desarrollo` | `desarrollo`, `pruebas`, `produccion`. |
+| `ECO_ENTORNO` | sí, **sin defecto** | — (ejemplo: `desarrollo`) | `desarrollo`, `pruebas`, `produccion`. Si falta, la configuración es inválida y la fábrica lanza `entorno_faltante`; un valor distinto lanza `entorno_invalido`. |
 | `ECO_PERMITIR_SIMULADO` | no | `false` | Solo cuenta en `produccion`. |
 | `INGESTA_SECRET` | sí | — | Ya existe en el repo. |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | sí | — | Las inyecta Supabase. |
@@ -107,12 +113,12 @@ publican.
 | `AUDITORIA_RETENCION_DIAS` | no | `90` [DECISION D3] | |
 | `AUDITORIA_LOTE_MAX_SONDEOS` | no | `20` | |
 | `AUDITORIA_LOTE_MAX_SEGUNDOS` | no | `45` | |
-| `AUDITORIA_RESERVA_SEGUNDOS` | no | `120` | |
+| `AUDITORIA_RESERVA_SEGUNDOS` | no | `120` | Debe ser mayor que `AUDITORIA_LOTE_MAX_SEGUNDOS`. |
 | `AUDITORIA_TIMEOUT_MS` | no | `30000` | |
 | `AUDITORIA_REINTENTOS_MAX` | no | `3` | |
 | `AUDITORIA_SECRETO_BAJA` | sí | — | HMAC del enlace de baja. |
 | `ECO_URL_PANEL` | sí | — | Enlaces del correo. |
-| `INFORME_LIMITE_POR_DEFECTO`, `INFORME_LIMITE_MAXIMO` | no | `50`, `200` | |
+| `INFORME_LIMITE_POR_DEFECTO`, `INFORME_LIMITE_MAXIMO` | no | `50`, `200` | El defecto no puede superar al máximo. |
 | `AUDITORIA_LLAVE_*` | por modelo activo | — | Nombre en `auditoria_modelos.variable_llave`. |
 
 Llaves con `supabase secrets set`. El repo solo tiene `supabase/functions/auditoria/entorno.ejemplo.env` con
@@ -624,8 +630,14 @@ solo lleva el prompt y los parámetros del modelo, y una prueba de cada adaptado
 
 Adaptadores por formato de API: `openai_compatible`, `anthropic`, `gemini` y `mock`. Id, URL y nombre de
 la variable de la llave salen de `auditoria_modelos`. Sin herramientas, temperatura 0. Probados con
-`fetch` inyectado y respuestas grabadas. Si faltan tokens en la respuesta, se cobra la cota y se anota
+`fetch` inyectado y respuestas grabadas. Si el proveedor no informa tokens, el adaptador devuelve
+`tokensEntrada` o `tokensSalida` en `null`; la fase `ejecutar` cobra entonces la cota del sondeo y anota
 `error = 'tokens_estimados'`.
+
+* `url_base` es **obligatoria** en `openai_compatible` (no hay URL por defecto, porque el formato lo usan
+  muchos proveedores). En `anthropic` y `gemini` es opcional y, si falta, se usa la URL pública del
+  proveedor.
+* La llave se lee con `Deno.env.get(variable_llave)` solo al construir el cliente.
 
 **Fábrica y reglas por modo (R4.3).** La firma es `crearCliente(fila, { modo }, opciones)`, en
 `clientes/fabrica.ts`:
@@ -634,7 +646,23 @@ la variable de la llave salen de `auditoria_modelos`. Sin herramientas, temperat
   `variable_llave`).
 * `{ modo }`: el modo de la corrida, `simulado` o `real`.
 * `opciones`: `entorno` (si falta, se lee `ECO_ENTORNO`), `clientePrueba`, `configMock` y
-  `constructoresReales` (los adaptadores reales de T17).
+  `constructoresReales` y `depsClientes` (`fetch`, entorno y reloj inyectables, para pruebas).
+
+Por defecto la fábrica construye los adaptadores reales con `crearConstructoresReales(depsClientes)`;
+`constructoresReales` solo se pasa para sustituirlos en pruebas. Errores de configuración
+(`ErrorConfiguracion`) que puede lanzar al crear un cliente:
+
+| Código | Cuándo |
+|---|---|
+| `entorno_faltante` | No hay `ECO_ENTORNO` (ni `opciones.entorno`). |
+| `entorno_invalido` | `ECO_ENTORNO` no es `desarrollo`, `pruebas` ni `produccion`. |
+| `variable_llave_invalida` | `variable_llave` falta o no cumple `^AUDITORIA_LLAVE_[A-Z0-9_]+$`. |
+| `llave_faltante` | La variable nombrada en `variable_llave` no está definida o está vacía. |
+| `url_base_faltante` | `openai_compatible` sin `url_base`. |
+| `url_base_invalida` | `url_base` no es `http(s)://...`. |
+
+Y las reglas de modo: `modo_invalido`, `mock_no_permitido_en_real`, `mock_sin_configuracion`,
+`cliente_prueba_no_permitido`, `adaptador_real_en_simulado` y `adaptador_desconocido`.
 
 La fábrica decide así:
 
@@ -695,10 +723,13 @@ desplegable):
 
 ### 8.4 Resiliencia (R11)
 
-`conReintentos(fn, { maximo, baseMs = 500, topeMs = 20000, aleatorio, dormir })`: reintenta `red`,
-`timeout`, `http_408`, `http_429`, `http_5xx`. Espera `min(tope, base · 2^intento) · (0.5 + aleatorio())`
-o `Retry-After` si es menor que el tope; si es mayor, el sondeo vuelve a `pendiente` con `no_antes_de`.
-`http_4xx` no se reintenta. Cada llamada usa `AbortSignal.timeout(AUDITORIA_TIMEOUT_MS)`. Un modelo que
+`conReintentos(fn, { maximo, baseMs = 500, topeMs = 20000, aleatorio, dormir })` devuelve
+`{ valor, reintentos }`. Reintenta `red`, `timeout`, `http_408`, `http_429` y `http_5xx`, hasta `maximo`
+veces. Espera `min(tope, base · 2^intento) · (0.5 + aleatorio())`, o el `Retry-After` del proveedor si es
+menor o igual que el tope. Si `Retry-After` supera el tope, no espera: lanza `ReintentoDiferido` con
+`esperaMs`, y la fase `ejecutar` guarda el sondeo como `pendiente` con `no_antes_de = ahora + esperaMs`
+(`auditoria_guardar_sondeo` con `estado = 'pendiente'`), y sigue con otros sondeos. Al agotar los
+reintentos lanza el último `ErrorModelo`. `http_4xx` y `formato` no se reintentan. Cada llamada usa `AbortSignal.timeout(AUDITORIA_TIMEOUT_MS)`. Un modelo que
 agota reintentos deja sus sondeos en `error` y los demás siguen.
 
 ### 8.5 Costo y presupuesto (R12)
