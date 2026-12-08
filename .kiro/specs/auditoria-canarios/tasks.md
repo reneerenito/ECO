@@ -162,7 +162,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     - `deno.json` importa `npm:postgres@3`. Las pruebas de BD corren con `--no-lock` hasta integrar
       `deno.lock` cuando termine la otra sesión.
 
-- [ ] **T3. Plantillas es y en** [NUCLEO-DEMO] (R17, R18)
+- [x] **T3. Plantillas es y en** [NUCLEO-DEMO] (R17, R18)
   - `M/20261210000400_auditoria_plantillas_datos.sql` con todas las claves de design §15 en `es` y `en`,
     incluidos los 7 límites, con `on conflict do nothing`.
   - En los dos idiomas, `prompt.control_positivo` muestra el secreto con el formato
@@ -172,6 +172,20 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     `prompt.control_positivo`, renderizado con un secreto de prueba, contiene una cadena que cumple
     `[0-9A-Z]{4}(-[0-9A-Z]{4}){3}` en `es` y en `en`.
   - Depende de: T1
+  - **Notas de cierre (2026-12-08):**
+    - `pruebas_bd/plantillas_datos.bd.test.ts` tiene 7 pruebas que leen las filas reales de la base y
+      comprueban:
+      - las 21 claves en `es` y `en`;
+      - el formato del control positivo;
+      - los marcadores exactos por clave;
+      - que ninguna plantilla contiene algo con forma de secreto;
+      - que `SIMULACION` es fijo;
+      - que los límites `es` coinciden con `informe-contrato.md`;
+      - que el mock reconoce el control positivo y la anclaje armados con las plantillas reales;
+      - que reaplicar la migración no cambia filas.
+    - Los marcadores por clave quedaron documentados en design §15 y en el encabezado de la migración.
+    - La migración de vistas de T21 se renombró a `20261210000700_auditoria_vistas.sql`, para no quedar
+      con un número menor que una migración ya aplicada.
 
 - [x] **T4. Configuración, plantillas y registro** [NUCLEO-DEMO] (R16.1–2, R17.3–6, R14.1)
   - `A/config.ts`: valida la configuración y devuelve la lista de faltantes sin valores.
@@ -427,7 +441,8 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
   - Depende de: T10d
 
 - [ ] **T21. Observabilidad y alertas** [NUCLEO-LANZAMIENTO] (R14)
-  - `M/20261210000300_auditoria_vistas.sql` con `auditoria_metricas`.
+  - `M/20261210000700_auditoria_vistas.sql` con `auditoria_metricas`. El número es 0700 y no 0300 para
+    no quedar antes de migraciones ya aplicadas.
   - Creación de alertas en las fases, endpoints de alertas y `N/auditoria_alertas.json`.
   - `registro.test.ts` completo: corre una corrida simulada capturando `console.log` y exige cero
     apariciones de secretos, texto de obra, correos y llaves de prueba.

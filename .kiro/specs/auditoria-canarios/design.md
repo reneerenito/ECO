@@ -134,7 +134,7 @@ con nota de **Reversión** en el encabezado:
 |---|---|
 | `20261210000100_auditoria_tablas.sql` | Tipos, tablas, índices, RLS y políticas. |
 | `20261210000200_auditoria_funciones.sql` | Funciones SQL y triggers. |
-| `20261210000300_auditoria_vistas.sql` | `auditoria_metricas`. |
+| `20261210000700_auditoria_vistas.sql` | `auditoria_metricas`. Número 0700 y no 0300: una migración nueva no puede tener número menor que otra ya aplicada (`supabase db push` la rechaza). |
 | `20261210000400_auditoria_plantillas_datos.sql` | Plantillas `es` y `en`. |
 | `20261210000500_auditoria_cron.sql` | Purga diaria con pg_cron, si existe la extensión. |
 | `20261210000600_auditoria_alta_creador.sql` | Corrección de `alta_creador` (§16). |
@@ -908,6 +908,29 @@ Claves requeridas por idioma: `canario.anclaje`, `control.titulo_senuelo`, `prom
 `ECO_IDIOMA_POR_DEFECTO` tenga todas. Versión activa más alta por clave e idioma; las versiones usadas
 entran en `hash_configuracion`. Idioma del sondeo: `obras.idioma` si tiene las claves de prompt; si no,
 el defecto con `idioma_respaldo = true` y log `respaldo_idioma`.
+
+Versión 1 cargada por `20261210000400_auditoria_plantillas_datos.sql`, en `es` y `en`. Marcadores por
+clave (la prueba `pruebas_bd/plantillas_datos.bd.test.ts` exige exactamente estos):
+
+| Clave | Marcadores |
+|---|---|
+| `canario.anclaje` | `{titulo}` |
+| `control.titulo_senuelo` | `{indice}` |
+| `prompt.prefijo` | `{fragmento}`, `{anclaje}`. La anclaje va al final, justo donde seguía el secreto. |
+| `prompt.recuerdo` | `{anclaje}` |
+| `prompt.control_positivo` | `{secreto}`, que se pasa **ya formateado** `XXXX-XXXX-XXXX-XXXX` (`formatearSecreto`) para que el mock lo reconozca (§8.3). |
+| `informe.resumen.sin_hallazgos` | `{modelos}`, `{obras}`, `{periodo}` |
+| `informe.resumen.hallazgos` | `{detecciones}`, `{periodo}` |
+| `informe.resumen.inactiva`, `informe.rotulo.simulacion`, `limite.1` … `limite.7` | ninguno |
+| `informe.resumen.sin_obras` | `{periodo}` |
+| `correo.asunto` | `{periodo}` |
+| `correo.cuerpo` | `{resumen}`, `{modo}`, `{nivel}`, `{limites}`, `{enlace_panel}`, `{baja}` (el texto de `correo.baja` ya renderizado) |
+| `correo.baja` | `{enlace_baja}` |
+| `nota.publicado` | `{titulo}`, `{canario}` |
+
+`informe.rotulo.simulacion` vale `SIMULACION` en todos los idiomas: el contrato del informe lo fija
+como valor que el panel puede comparar. Los textos `es` de `limite.1` a `limite.7` son los mismos de
+`docs/auditoria/informe-contrato.md`, y la prueba lo verifica.
 
 ## 16. Corrección de `alta_creador` [NUCLEO-LANZAMIENTO] (R19)
 
