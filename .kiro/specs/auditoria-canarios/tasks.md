@@ -296,7 +296,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     - El `hash_prompts` no coincide entre dos corridas porque el control positivo lleva un secreto
       aleatorio; sí coinciden los hashes de los prompts de obra y de control negativo.
 
-- [ ] **T10b. Fase ejecutar con reservas y presupuesto global** [NUCLEO-DEMO] (R3.7, R8, R10.4–10.7, R12.2–12.4)
+- [x] **T10b. Fase ejecutar con reservas y presupuesto global** [NUCLEO-DEMO] (R3.7, R8, R10.4–10.7, R12.2–12.4)
   - `A/fases/ejecutar.ts`: arriendo, reserva por lotes, llamada al `ClienteModelo`, detector y guardado
     uno por uno. Corta al llegar a `LOTE_MAX_SEGUNDOS`.
   - Al reservar, marca `omitido` lo que perdió consentimiento o regla permitida.
@@ -320,6 +320,19 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     - un `guardar_sondeo` con un `lote_id` viejo no escribe.
   - **Terminado:** la prueba pasa.
   - Depende de: T10a
+  - **Notas de cierre (2026-12-08):**
+    - `fase_ejecutar.bd.test.ts` tiene 11 pruebas. El adaptador `prueba` y `crearMotor({ clientePrueba })`
+      solo funcionan con `ECO_ENTORNO = pruebas` (`crearMotor` lanza `cliente_prueba_no_permitido`
+      en otro entorno) y cada lote que lo usa deja el aviso `cliente_prueba_en_uso`.
+    - `ejecutar` no es transaccional. Termina cuando no hay reservados, ni sondeos esperando un
+      `Retry-After`, ni sondeos que sigan cabiendo en el presupuesto (los que quedan sin reservar por
+      presupuesto los resuelve `cerrar` en T10d). Con `cancelacion_pedida` termina sin reservados.
+    - Un error de configuración del modelo (p. ej. adaptador no permitido) deja sus sondeos en `error`
+      con `tipo_error = 'configuracion'` y no frena a los demás. Si el canario se retiró entre planear y
+      ejecutar, el sondeo queda en `error` (`sin_objetivo`) sin llamar al modelo.
+    - Al guardar un sondeo `ok` con tokens completos se cobra `ceil6(tokens · precio / 1e6)`.
+    - Cuidado con `jsonb` en `postgres.js`: `${JSON.stringify(x)}::jsonb` codifica dos veces; se usa
+      `::text::jsonb`.
 
 - [ ] **T10c. Fases validar, evaluar, holm_ordenar y holm_ajustar** [NUCLEO-DEMO] (R2.3–2.6, R5.2–5.6)
   - `A/fases/validar.ts`, `A/fases/evaluar.ts` y `A/fases/holm.ts`.

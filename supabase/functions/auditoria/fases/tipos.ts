@@ -38,6 +38,13 @@ export interface DepsMotor {
   opcionesFabrica?: OpcionesFabrica;
   /** Cliente inyectado (solo entorno `pruebas`); ver `crearMotor({ clientePrueba })`. */
   clientePrueba?: ClienteModelo;
+  /** Opciones de `conReintentos` (espera base, tope, reloj); solo las pruebas las cambian. */
+  reintentos?: {
+    baseMs?: number;
+    topeMs?: number;
+    aleatorio?: () => number;
+    dormir?: (ms: number) => Promise<void>;
+  };
   /** Salida de logs; por defecto console.log. */
   salidaRegistro?: (linea: string) => void;
 }

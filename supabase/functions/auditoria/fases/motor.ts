@@ -6,8 +6,10 @@
 //  4. suelta el arriendo.
 // Repetir un lote tiene el mismo efecto que ejecutarlo una vez: cada fase es idempotente.
 import { cargarCatalogo, type Ejecutor } from "../bd.ts";
+import { ErrorConfiguracion } from "../clientes/tipos.ts";
 import { registrar } from "../registro.ts";
 import { faseSembrar } from "./sembrar.ts";
+import { faseEjecutar } from "./ejecutar.ts";
 import { fasePlanear } from "./planear.ts";
 import { fasePreregistrar } from "./preregistrar.ts";
 import {
@@ -19,8 +21,8 @@ import {
   type ResultadoFase,
 } from "./tipos.ts";
 
-/** Fases implementadas, por nombre. Las siguientes tareas agregan `ejecutar`, `validar`, etc. */
-export const FASES: Fase[] = [faseSembrar, fasePlanear, fasePreregistrar];
+/** Fases implementadas, por nombre. Las siguientes tareas agregan `validar`, `evaluar`, etc. */
+export const FASES: Fase[] = [faseSembrar, fasePlanear, fasePreregistrar, faseEjecutar];
 
 const ESTADOS_FINALES = ["completada", "parcial", "abortada_presupuesto", "fallida", "cancelada"];
 
@@ -97,6 +99,13 @@ export interface Motor {
 }
 
 export function crearMotor(deps: DepsMotor, fases: Fase[] = FASES): Motor {
+  // un cliente inyectado solo existe para pruebas: en cualquier otro entorno es un error de arranque
+  if (deps.clientePrueba !== undefined && deps.config.entorno !== "pruebas") {
+    throw new ErrorConfiguracion(
+      "cliente_prueba_no_permitido",
+      "clientePrueba solo se acepta con ECO_ENTORNO = pruebas",
+    );
+  }
   return {
     async avanzar(corridaId: string): Promise<ResultadoAvance> {
       const inicial = await leerCorrida(deps.sql, corridaId, false);
