@@ -619,6 +619,23 @@ Las obras `prohibido` se excluyen por completo (D2). Las de pago reciben solo `r
 título y ningún texto de la obra: así no se entrega gratis a un tercero el contenido por el que el
 titular cobra. El título ya es público en las respuestas de `/consulta`.
 
+**Implementación (`prompts.ts`).**
+
+* `promptPrefijo`, `promptRecuerdo`, `promptControlNegativo(indice, idioma)` y
+  `promptControlPositivo(secreto, idioma)` devuelven `{ tipo, prompt, idioma, respaldo }`.
+* `promptPrefijo` recibe el contenido **anterior** al canario (sin el sufijo) y envía su final con
+  `finalDelTexto(texto, maxPrefijoCaracteres)`. Ese corte toma los últimos caracteres y empieza en un
+  límite de palabra, así que nunca envía media palabra ni el inicio del texto. Lanza
+  `prefijo_no_permitido` si la regla no está en `prefijoReglas` [D8].
+* Todo prompt se compara con el detector contra todos los secretos de la corrida
+  (`secretosProhibidos`). Si un prompt de obra o de control negativo contiene uno, lanza
+  `prompt_con_secreto`. El control positivo solo admite su propio secreto.
+* `textoCanarioDeObra(titulo, idioma, secreto)` arma `anclaje + secreto formateado` para
+  `DatosCanario`.
+* `hashPrompt` es el SHA-256 hex en UTF-8, igual que `auditoria_sha256` en SQL.
+* `claveSondeo(corrida, modelo, tipo, objeto)` arma `corrida|modelo|tipo|objeto` y rechaza partes vacías
+  o con `|`.
+
 **Expectativa honesta.** Un texto visto pocas veces rara vez se memoriza literalmente; la memorización
 crece con la repetición y el tamaño del modelo. `prefijo` y `recuerdo` solo detectan el caso en que la
 copia servida se republicó lo bastante para quedar memorizada. Con D8, las obras de pago pierden
@@ -761,6 +778,9 @@ tokens_entrada_cota = bytes_utf8(prompt) + 64
 cota_usd = tokens_entrada_cota · precio_entrada / 1e6 + max_tokens · precio_salida / 1e6
 ```
 
+`cotaUsd(prompt, maxTokens, precioEntrada, precioSalida)` en `prompts.ts` redondea **hacia arriba** a 6
+decimales (`numeric(12,6)`), para que siga siendo una cota.
+
 Al reservar, con la corrida bloqueada:
 
 ```
@@ -789,8 +809,23 @@ apto para el modo. `EstrategiaMixta`: la mitad del cupo (hacia arriba) a las má
 el resto a las de menos pruebas anteriores; empates con Fisher-Yates sembrado con `hash(semilla,
 creador_id)`.
 
-Tipos de sondeo por obra elegida: `recuerdo` siempre; `prefijo` (y `continuacion` [EXTENSION]) solo si la
-regla está en `AUDITORIA_PREFIJO_REGLAS`. Si la regla cambia después de planear, el sondeo `prefijo` se
+Implementación en `seleccion.ts`, con funciones puras:
+
+* `motivoNoCandidata(obra, modo)` devuelve `null` o el motivo del descarte: `obra_no_texto`,
+  `obra_no_lista`, `regla_prohibido`, `sin_canario` o `canario_no_apto`.
+* `canarioApto(canario, modo)`: en `real` solo vale un canario `servido` y sembrado (nunca una siembra
+  simulada, R1.11); en `simulado`, uno `servido` o `simulada` sembrado.
+* `generadorPorTitular(semilla, creadorId)` = `mulberry32(FNV-1a(semilla | creadorId))`.
+* `EstrategiaMixta.elegir` ordena primero por `id` y después baraja con el generador. Así el resultado
+  depende solo de los datos y de la semilla, no del orden en que lleguen las obras. Luego ordena de
+  forma estable por consultas (descendente) y por pruebas anteriores (ascendente), para que los
+  empates queden barajados.
+* `seleccionarObrasDeTitular(obras, { modo, cupo, semilla, creadorId })` filtra, devuelve las
+  descartadas con su motivo y lanza error si recibe una obra de otro titular.
+
+Tipos de sondeo por obra elegida (`tiposDeSondeo(regla, prefijoReglas)`): `recuerdo` siempre;
+`prefijo` (y `continuacion` [EXTENSION]) solo si la regla está en `AUDITORIA_PREFIJO_REGLAS`. Una obra
+`prohibido` no tiene ningún tipo, aunque se configure. Si la regla cambia después de planear, el sondeo `prefijo` se
 omite al reservar y la prueba queda con n menor.
 
 ### 9.2 Fases por lotes

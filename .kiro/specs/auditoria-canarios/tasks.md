@@ -253,7 +253,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
       `adaptador = 'prueba'` creada dentro de la prueba, y se rechaza en `desarrollo` y `produccion`.
   - Depende de: T5
 
-- [ ] **T9. Selección y prompts** [NUCLEO-DEMO] (R3.4–3.6, R10.1–10.2, R15.5–5b)
+- [x] **T9. Selección y prompts** [NUCLEO-DEMO] (R3.4–3.6, R10.1–10.2, R15.5–5b)
   - `A/seleccion.ts`: `EstrategiaSeleccion` y `EstrategiaMixta`.
   - `A/prompts.ts`: prompts por tipo con plantillas, `prefijo` solo para las reglas de
     `AUDITORIA_PREFIJO_REGLAS`, y cálculo de `cota_usd` y `hash_prompt`.
@@ -263,6 +263,13 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     - las obras `prohibido` quedan excluidas;
     - ningún prompt de obra ni de control negativo contiene un secreto.
   - Depende de: T4, T6
+  - **Notas de cierre (2026-12-08):**
+    - `seleccion.ts` tiene 7 pruebas. El resultado no depende del orden de entrada, porque ordena por
+      id antes de barajar. Además, en 6 corridas sucesivas se auditan todas las obras de un titular.
+    - `prompts.ts` tiene 9 pruebas, que usan las plantillas reales leídas del archivo de migración
+      (`pruebas/ayudas/plantillas_migracion.ts`). Si se le pasa por error el contenido con el canario,
+      lanza `prompt_con_secreto`.
+    - La cota de costo se redondea hacia arriba a 6 decimales.
 
 - [ ] **T10a. Fases sembrar, planear y preregistrar** [NUCLEO-DEMO] (R1, R2.1–2.2, R2.5, R6, R10.1–10.2, R15.3–15.5b)
   - `A/fases/sembrar.ts`, `A/fases/planear.ts`, `A/fases/preregistrar.ts` y `A/fases/motor.ts`. El motor
