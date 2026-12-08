@@ -181,6 +181,12 @@ export function crearMotor(deps: DepsMotor, fases: Fase[] = FASES): Motor {
       if (inicial.fase === "terminada" || ESTADOS_DEFINITIVOS.indexOf(inicial.estado) >= 0) {
         throw new ErrorMotor("corrida_terminada", `la corrida esta ${inicial.estado}`);
       }
+      // candado de produccion: una corrida simulada no avanza en produccion sin ECO_PERMITIR_SIMULADO=true
+      if (
+        inicial.modo === "simulado" && deps.config.entorno === "produccion" && !deps.config.permitirSimulado
+      ) {
+        throw new ErrorMotor("modo_no_permitido", "El modo simulado esta deshabilitado en produccion.");
+      }
       const fase = buscarFase(inicial.fase, fases);
       if (fase === null) {
         throw new ErrorMotor("fase_no_implementada", `la fase ${inicial.fase} no esta implementada`);

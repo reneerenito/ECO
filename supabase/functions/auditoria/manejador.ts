@@ -177,6 +177,7 @@ export function crearManejador(deps: DepsServidor): (req: Request) => Promise<Re
       if (e instanceof ErrorCorrida) return error(e.status, e.codigo, e.message);
       if (e instanceof ErrorMotor) {
         if (e.codigo === "lote_en_curso") return error(409, e.codigo, "Otra invocacion tiene la corrida.");
+        if (e.codigo === "modo_no_permitido") return error(400, e.codigo, e.message);
         if (e.codigo === "corrida_inexistente") {
           return error(404, "corrida_no_encontrada", "La corrida no existe.");
         }

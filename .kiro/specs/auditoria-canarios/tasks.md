@@ -687,11 +687,22 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     hashes.
   - Depende de: T2
 
-- [ ] **T25. Candado de producción** [NUCLEO-LANZAMIENTO] (R16.3)
+- [x] **T25. Candado de producción** [NUCLEO-LANZAMIENTO] (R16.3)
   - **Terminado:** con `ECO_ENTORNO=produccion`, la corrida simulada responde 400, el informe simulado
     con llave responde 400 y `demo.ts` falla. Con `ECO_PERMITIR_SIMULADO=true` las tres cosas se
     permiten. En ningún caso la fábrica acepta `mock` en una corrida `real`.
   - Depende de: T11, T12
+  - **Notas de cierre (2026-12-09):** `candado.bd.test.ts` tiene 3 pruebas.
+    - `ECO_ENTORNO=produccion` sin bandera: `POST /corridas` simulado 400 `modo_no_permitido`; `avanzar` sobre una
+      corrida simulada creada antes también 400 (candado nuevo en el motor) sin cambiar su fase; `POST
+      /canarios/sembrar` simulado 400; `GET /informe/v1/...?modo=simulado` con llave 400; `demo.ts` termina con código 1
+      sin crear sondeos.
+    - Con `ECO_PERMITIR_SIMULADO=true`: `demo.ts` lleva una corrida simulada a `terminada`, `POST /corridas` crea o
+      devuelve corridas simuladas y el informe simulado responde 200 con `rotulo = SIMULACION`; una corrida `real` con
+      solo el mock activo sigue respondiendo 400 `mock_no_permitido_en_real`.
+    - `crearCliente` rechaza `mock` en modo `real` en `desarrollo`, `pruebas` y `produccion`.
+    - Cambio de comportamiento: `demo.ts` (T12) ahora corre en producción si y solo si `ECO_PERMITIR_SIMULADO=true`,
+      como pide este criterio; sin la bandera sigue fallando, así que el criterio de T12 se mantiene.
 
 - [x] **T27. Monte Carlo** [NUCLEO-LANZAMIENTO] (R21.7)
   - **Terminado:** `montecarlo.test.ts` pasa con semilla:

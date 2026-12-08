@@ -1,5 +1,6 @@
 // Demo de la auditoria en modo SIMULADO (T12; R4.2, R16.3). Siembra canarios simulados, crea una corrida
-// `simulado` con el modelo mock y la avanza lote por lote hasta `terminada`. Se niega a correr en produccion.
+// `simulado` con el modelo mock y la avanza lote por lote hasta `terminada`. En produccion se niega a correr salvo
+// con ECO_PERMITIR_SIMULADO=true (candado de produccion, T25).
 //
 //   ECO_ENTORNO=desarrollo ECO_DEMO_CREADOR_ID=<uuid del titular> SUPABASE_DB_URL=... (resto de la config) \
 //     deno run --allow-env --allow-net --allow-read herramientas/demo.ts
@@ -38,7 +39,10 @@ export async function ejecutarDemo(
     salida(`ERROR: ${mensaje}`);
     return { codigo: 1, corridaId: null, periodo: null };
   };
-  if (env["ECO_ENTORNO"] === "produccion") return falla("la demo no corre con ECO_ENTORNO=produccion.");
+  const permitir = (env["ECO_PERMITIR_SIMULADO"] ?? "").trim().toLowerCase() === "true";
+  if (env["ECO_ENTORNO"] === "produccion" && !permitir) {
+    return falla("la demo no corre con ECO_ENTORNO=produccion sin ECO_PERMITIR_SIMULADO=true.");
+  }
   const r = validarConfig(env);
   if (r.config === null) {
     return falla(
@@ -46,7 +50,9 @@ export async function ejecutarDemo(
     );
   }
   const config = r.config;
-  if (config.entorno === "produccion") return falla("la demo no corre en produccion.");
+  if (config.entorno === "produccion" && !config.permitirSimulado) {
+    return falla("la demo no corre en produccion.");
+  }
   const creadorId = env["ECO_DEMO_CREADOR_ID"] ?? "";
   if (!PATRON_UUID.test(creadorId)) return falla("ECO_DEMO_CREADOR_ID debe ser el UUID de un titular.");
 
