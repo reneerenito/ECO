@@ -498,7 +498,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
       `contaminar` → `invalido` con p = 1, `modelos_invalidos = ['eco-mock/mock-1']`, controles negativos
       detectados y una alerta `control_negativo`. Además comprueba que nada simulado llega a `auditorias`.
 
-- [ ] **HITO DEMO (cierra el bloque)** [NUCLEO-DEMO]
+- [x] **HITO DEMO (cierra el bloque)** [NUCLEO-DEMO]
   - Arranque: `supabase db reset`, `functions serve` y el modelo mock.
   - Recorrido:
     1. `demo.ts` siembra en modo simulado, crea una corrida simulada y la avanza hasta `terminada`.
@@ -508,6 +508,15 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     4. El informe `real` de ese titular responde 404 `informe_no_disponible`.
   - **Terminado:** el guion es reproducible y está en `D/como-correr-y-probar.md` (borrador), y todas
     las pruebas del bloque pasan.
+  - **Notas de cierre (2026-12-09):** el guion está en `D/como-correr-y-probar.md` (§4) y se automatiza con
+    `A/herramientas/hito_demo.sh`. Se corrió tras `supabase db reset` y `functions serve --no-verify-jwt` real
+    (edge runtime): los 4 pasos dieron lo esperado (11 lotes hasta `terminada`; informe `SIMULACION` con 3 obras, 7
+    límites y `siguiente_cursor`; 403 `modo_no_permitido` con el JWT del titular; 404 `informe_no_disponible` en
+    `real`). Después, `supabase db reset` y `deno test` completo: 199 + 2 + 22 en verde.
+    Hallazgo: dos obras con el mismo título comparten anclaje, y el mock solo recuerda un secreto por anclaje (en una
+    base real con títulos repetidos entre titulares, un modelo tampoco podría distinguir). Va a `limites-conocidos.md`.
+    T14 (workflows de n8n) no se hizo en esta tanda: sigue abierta, así que el bloque NUCLEO-DEMO no queda
+    totalmente cerrado aunque el recorrido y las pruebas del HITO pasan.
 
 ---
 

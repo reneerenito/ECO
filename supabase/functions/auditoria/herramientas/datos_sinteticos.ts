@@ -4,7 +4,8 @@
 //
 // Uso:
 //   SUPABASE_DB_URL=postgresql://... deno run --allow-env --allow-net --allow-read \
-//     herramientas/datos_sinteticos.ts --titulares 3 --obras 4 --semilla 7
+//     herramientas/datos_sinteticos.ts --titulares 3 --obras 4 --semilla 7 [--usuarios id1,id2,id3]
+// `--usuarios` enlaza a cada titular con un usuario de Auth que ya existe (en vez de crear uno sin contrasena).
 import postgres from "postgres";
 import { mulberry32 } from "../estadistica.ts";
 import type { ReglaObra } from "../seleccion.ts";
@@ -92,14 +93,18 @@ async function sha256(texto: string): Promise<string> {
 export async function insertarPlan(
   sql: postgres.Sql,
   plan: PlanTitular[],
-  opciones: { consentimiento?: boolean } = {},
+  opciones: { consentimiento?: boolean; usuarios?: string[] } = {},
 ): Promise<InsertadoTitular[]> {
   const salida: InsertadoTitular[] = [];
   for (let t = 0; t < plan.length; t++) {
-    const userId = crypto.randomUUID();
-    await sql`
-      insert into auth.users (id, email, aud, role)
-      values (${userId}, ${userId + "@sintetico.invalid"}, 'authenticated', 'authenticated')`;
+    // `usuarios`: ids de usuarios de Auth ya creados (por ejemplo con contrasena, para probar el JWT del titular)
+    let userId = opciones.usuarios?.[t] ?? "";
+    if (userId === "") {
+      userId = crypto.randomUUID();
+      await sql`
+        insert into auth.users (id, email, aud, role)
+        values (${userId}, ${userId + "@sintetico.invalid"}, 'authenticated', 'authenticated')`;
+    }
     // un disparador de P1 puede haber enlazado ya un titular al usuario; si no, se crea
     const [c] = await sql`
       insert into creadores (nombre, user_id) values (${plan[t].nombre}, ${userId})
@@ -165,7 +170,9 @@ if (import.meta.main) {
       argumento(Deno.args, "obras", 3),
       argumento(Deno.args, "semilla", 1),
     );
-    const datos = await insertarPlan(sql, plan);
+    const i = Deno.args.indexOf("--usuarios");
+    const usuarios = i >= 0 ? Deno.args[i + 1].split(",") : undefined;
+    const datos = await insertarPlan(sql, plan, { usuarios });
     console.log(JSON.stringify(datos, null, 2));
   } finally {
     await sql.end();
