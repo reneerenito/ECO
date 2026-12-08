@@ -1,0 +1,12 @@
+{
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2",
+    "@std/assert": "jsr:@std/assert@1",
+    "postgres": "npm:postgres@3"
+  },
+  "fmt": { "lineWidth": 110, "indentWidth": 2, "semiColons": true, "singleQuote": false },
+  "lint": { "rules": { "tags": ["recommended"] } },
+  "tasks": {
+    "test": "deno test --allow-env --allow-read --allow-net"
+  }
+}

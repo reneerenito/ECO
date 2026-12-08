@@ -392,7 +392,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
       despliegan con `--no-verify-jwt`; no se cambió ningún archivo de configuración. Local: `functions serve
       --no-verify-jwt`.
 
-- [ ] **T11. Edge Function `informe`** [NUCLEO-DEMO] (R8)
+- [x] **T11. Edge Function `informe`** [NUCLEO-DEMO] (R8)
   - `I/index.ts` y `I/consultas.ts`. `consultasInforme(db, creadorId, ...)` es el único punto de acceso
     a datos: usa `service_role` y filtra por `creador_id`.
   - Cubre:
@@ -406,6 +406,20 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
   - **Terminado:** la respuesta real con datos sintéticos tiene la misma forma que el ejemplo del
     contrato, y `/informe/v1/{creador}` figura como `implementado` en `D/contexto-para-p3.md`.
   - Depende de: T1b, T10d
+  - **Notas de cierre (2026-12-09):**
+    - La prueba con base de datos vive en `A/pruebas_bd/informe.bd.test.ts` (7 pruebas, contra el manejador con
+      objetos `Request` y datos sintéticos) y cubre también casi todo T15 (401, 403, 403 con JWT y
+      `modo=simulado`, 400, 404, 200 inactiva y sin obras, 3 páginas). `I/consultas.test.ts` (2 pruebas, sin
+      base de datos) verifica con un espía que cada consulta de datos del titular lleva `creador_id`.
+    - La forma se compara con el JSON del ejemplo de `D/informe-contrato.md` leído del propio archivo.
+    - Decisiones conservadoras: `obras_auditadas` cuenta obras con al menos una prueba en la corrida (no solo
+      las evaluadas), como pide design §11.7; las pruebas de un modelo `invalido` muestran `p_crudo = 1` y
+      `p_ajustado = 1`; en modo `simulado`, `resumen` empieza con `SIMULACION: `.
+    - La función lee con una conexión directa a Postgres (`SUPABASE_DB_URL`, privilegios de servicio) y no con
+      `supabase-js`, porque necesita agregados y comparación de tuplas para el cursor; el JWT se valida con
+      `auth.getUser` del cliente `service_role`. Reutiliza `validarConfig` de `auditoria`, así que comparte sus
+      secretos.
+    - Se actualizó `docs/openapi.yaml` (solo la sección `/informe`) y `docs/auditoria/contexto-para-p3.md`.
 
 - [ ] **T12. Datos sintéticos, seed de desarrollo y demo** [NUCLEO-DEMO] (R14, R16.3)
   - `A/herramientas/datos_sinteticos.ts`: N titulares, M obras y semilla, con UUID aleatorios, usuarios

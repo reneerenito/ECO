@@ -21,8 +21,8 @@ Al cerrar cada tarea, se actualiza esta tabla.
 |---|---|---|---|
 | Tabla `auditoria_preferencias` (activar o desactivar con la sesión del titular) | **implementado** | T1 | Panel, con JWT |
 | Tabla `auditoria_resultados` (lectura directa con la sesión del titular) | **implementado** (vacía hasta la primera corrida `real` publicada) | T1 | Panel, con JWT |
-| `GET /functions/v1/informe/v1/{creador}` | planeado | T11 | Panel, con JWT o desde su servidor |
-| `GET /functions/v1/informe/{creador}` (alias temporal) | planeado | T11 | Igual que la anterior |
+| `GET /functions/v1/informe/v1/{creador}` | **implementado** | T11 | Panel, con JWT o desde su servidor |
+| `GET /functions/v1/informe/{creador}` (alias temporal) | **implementado** | T11 | Igual que la anterior |
 | `POST /functions/v1/auditoria/creadores/{id}/borrar` | planeado | T23 | Operador |
 | `GET /functions/v1/auditoria/baja?t=...` (enlace de baja del correo) | planeado | T22 | Titular, desde el correo |
 | `GET /functions/v1/auditoria/canarios/nota/{obra}` (modo `publicado`) | planeado | T34 (extensión) | Panel, con JWT |

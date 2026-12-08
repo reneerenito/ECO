@@ -4,7 +4,7 @@
 |---|---|
 | Versión del contrato | `1.0` |
 | Versión de metodología | `1.0.0` |
-| Estado del endpoint | **planeado** (tarea T11). Las tablas de §8 ya existen. |
+| Estado del endpoint | **implementado** (tarea T11, `supabase/functions/informe`). |
 | Retrocompatibilidad | Conserva todos los campos de la propuesta mínima de `docs/openapi.yaml`: `creador_id`, `periodo`, `modelos_sondeados`, `obras_auditadas`, `detecciones`, `umbral`, y en `resultados[]`: `obra_id`, `modelo`, `canario_detectado`, `p_valor`. Lo demás es nuevo y solo agrega. |
 
 El informe resume, para un titular (un creador), los resultados de una corrida de auditoría. Una
@@ -141,7 +141,7 @@ Los UUID del ejemplo son ilustrativos. En el ejemplo, `limite = 2` solo para mos
 | `idioma` | string | Idioma en que se redactaron `resumen` y `limites`. |
 | `estado_corrida` | string \| null | `completada`, `parcial` o `abortada_presupuesto`. Las corridas `fallida` o `cancelada` nunca producen informe. Es `null` en los casos del §5 sin corrida. |
 | `modelos_sondeados` | string[] | `proveedor/id_modelo` de cada modelo de la corrida, incluidos los inválidos. |
-| `obras_auditadas` | int | Obras del titular con al menos una prueba evaluada en la corrida. |
+| `obras_auditadas` | int | Obras del titular con al menos una prueba en la corrida (el nivel de la prueba puede ser cualquiera, también `invalido` o `no_evaluado`). |
 | `detecciones` | int | Pares (obra, modelo) del titular con nivel `evidencia` o `indicio`. |
 | `umbral` | number | Igual a `alfa`. Se conserva por compatibilidad. |
 | `alfa` | number | Fijado en el preregistro, antes de medir. |
@@ -159,7 +159,7 @@ Los UUID del ejemplo son ilustrativos. En el ejemplo, `limite = 2` solo para mos
 | `pagina.limite` | int | Límite aplicado. |
 | `pagina.total_resultados` | int | Total de elementos de `resultados` en todas las páginas. |
 | `pagina.siguiente_cursor` | string \| null | `null` en la última página. |
-| `resumen` | string | Texto listo para mostrar. Cuando no hay hallazgos, lo dice sin dramatizar y aclara que eso no prueba que no hayan usado la obra. |
+| `resumen` | string | Texto listo para mostrar. En modo `simulado` empieza con `SIMULACION: `. Cuando no hay hallazgos, lo dice sin dramatizar y aclara que eso no prueba que no hayan usado la obra. |
 | `limites` | string[] | Texto fijo por idioma y versión, siempre presente. El panel y el correo deben mostrarlo completo. |
 | `version_metodologia` | string | Versión semántica de la metodología con la que se evaluó la corrida. |
 | `generado_en` | date-time | UTC. |
@@ -187,7 +187,7 @@ periodo y modo.
 ## 6. Paginación
 
 * El orden es estable: `obra_id` y después el id del modelo.
-* `cursor` es opaco: se reenvía tal como llegó, sin interpretarlo ni construirlo.
+* `cursor` es opaco: se reenvía tal como llegó, sin interpretarlo ni construirlo. Está atado al titular de la ruta.
 * Ninguna fila se repite ni se omite entre páginas.
 * `obras_auditadas`, `detecciones`, `controles`, `cobertura` y `pagina.total_resultados` se calculan
   sobre todo el conjunto y no cambian entre páginas.
