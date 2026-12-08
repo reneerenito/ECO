@@ -138,7 +138,7 @@ con nota de **Reversión** en el encabezado:
 | `20261210000400_auditoria_plantillas_datos.sql` | Plantillas `es` y `en`. |
 | `20261210000450_auditoria_siembra.sql` | Siembra y retiro de canarios (§7.2). |
 | `20261210000500_auditoria_cron.sql` | Purga diaria con pg_cron, si existe la extensión. |
-| `20261210000600_auditoria_alta_creador.sql` | Corrección de `alta_creador` (§16). |
+| `20261210001000_auditoria_alta_creador.sql` | Corrección de `alta_creador` (§16). |
 | `20261210000800_auditoria_plantillas_anclaje_v2.sql` | `canario.anclaje` versión 2 con `{codigo}` (§7.1). |
 
 ### 5.1 Tablas
@@ -1004,7 +1004,7 @@ como valor que el panel puede comparar. Los textos `es` de `limite.1` a `limite.
 Problema: `20261201000100_esquema_inicial.sql:206-224` enlaza por email sin exigir confirmación, así que
 quien se registre con el email de un titular precargado (por operador o RSS) toma sus obras.
 
-Migración `20261210000600_auditoria_alta_creador.sql`:
+Migración `20261210001000_auditoria_alta_creador.sql`:
 
 * `alta_creador()` reemplazada: si `new.email_confirmed_at is null`, crea un titular propio con
   `email = null` y no enlaza; si no, llama a `auditoria_enlazar_creador_confirmado`.

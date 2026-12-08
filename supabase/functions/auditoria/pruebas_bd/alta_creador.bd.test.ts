@@ -1,5 +1,5 @@
 // T26 · Corrección de alta_creador (design §16; R19). Cambio en una función de P1 hecho con una migración
-// propia (20261210000600). Requiere BD_PRUEBAS_URL; sin ella se salta.
+// propia (20261210001000). Requiere BD_PRUEBAS_URL; sin ella se salta.
 import { assert, assertEquals } from "@std/assert";
 import { conectar, hexAleatorio, SIN_BD, type Sql } from "./ayudas/bd.ts";
 

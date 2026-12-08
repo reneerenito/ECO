@@ -598,7 +598,7 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     No hizo falta cambiar código: la concurrencia por modelo ya estaba en `ejecutar` (T10b).
 
 - [x] **T26. Corrección de `alta_creador`** [NUCLEO-LANZAMIENTO] (R19)
-  - `M/20261210000600_auditoria_alta_creador.sql` y `A/pruebas_bd/alta_creador.bd.test.ts`.
+  - `M/20261210001000_auditoria_alta_creador.sql` y `A/pruebas_bd/alta_creador.bd.test.ts`.
   - Commit aparte "p4: cambio en modulo ajeno", con registro en `D/cambios-en-otros-modulos.md` y
     pruebas de P1 y P2 antes y después.
   - **Terminado:** los 4 casos de design §16 pasan.
