@@ -476,7 +476,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     lleva una corrida simulada a `terminada`.
   - Depende de: T10d
 
-- [ ] **T15. Pruebas de informe y punta a punta** [NUCLEO-DEMO] (R8, R21.4, R21.6)
+- [x] **T15. Pruebas de informe y punta a punta** [NUCLEO-DEMO] (R8, R21.4, R21.6)
   - `A/pruebas_bd/informe.bd.test.ts`:
     - respuestas 401, 403, 403 con JWT y `modo=simulado`, 400 y 404;
     - 200 con auditoría inactiva y 200 sin obras;
@@ -488,6 +488,15 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     - `contaminar` → `invalido`.
   - **Terminado:** ambas pruebas pasan.
   - Depende de: T11, T12
+  - **Notas de cierre (2026-12-09):**
+    - `informe.bd.test.ts` se escribió en T11 (7 pruebas): 401, 403, 403 con JWT y `modo=simulado`, 400, 404, 405,
+      200 con auditoría inactiva y sin obras, y 3 páginas (5 + 5 + 2) sin repetir ni omitir filas y con totales
+      iguales en cada una. T15 agrega `punta_a_punta.bd.test.ts`.
+    - `punta_a_punta.bd.test.ts` usa solo `POST /corridas` y `POST .../avanzar` del manejador de `auditoria` y el
+      informe con la llave, con 3 titulares (0, 1 y 12 obras; `AUDITORIA_OBRAS_POR_TITULAR=12`): mock con
+      probabilidad 1 → `evidencia` en las 12 y la 1; probabilidad 0 → `sin_hallazgos` con p = 1;
+      `contaminar` → `invalido` con p = 1, `modelos_invalidos = ['eco-mock/mock-1']`, controles negativos
+      detectados y una alerta `control_negativo`. Además comprueba que nada simulado llega a `auditorias`.
 
 - [ ] **HITO DEMO (cierra el bloque)** [NUCLEO-DEMO]
   - Arranque: `supabase db reset`, `functions serve` y el modelo mock.
