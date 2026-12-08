@@ -963,29 +963,30 @@ Cada punto se marca `[x]` (cumplido) o `[ ]` (pendiente), con la prueba o el doc
 demuestra. Los puntos [DECISION] solo se cumplen con la decisión escrita del equipo o de la asesoría
 legal.
 
-Estado al 2026-12-10. Las rutas de prueba son relativas a `supabase/functions/auditoria/` (`pruebas/` sin BD, `pruebas_bd/`
-con `BD_PRUEBAS_URL`). Última corrida tras `supabase db reset`: auditoria 226 pruebas OK, informe 2 OK.
+Estado final al 2026-12-10. Las rutas de prueba son relativas a `supabase/functions/auditoria/` (`pruebas/` sin base,
+`pruebas_bd/` con `BD_PRUEBAS_URL`). Última verificación, tras `supabase db reset` y con los comandos de
+`docs/auditoria/como-correr-y-probar.md` §7 tal como están escritos: auditoría 262 OK, informe 2 OK, P1 y P2 22 OK,
+`pruebas/humo_edge.sh` OK, `herramientas/hito_demo.sh` OK y `herramientas/probar_n8n.sh` OK (casos A a F).
 
 **Multi-titular y datos**
-- [ ] Sin ids, correos, nombres, idiomas ni umbrales de personas en código, migraciones ni plantillas. Pendiente: depende del `grep` de CI (T31, no hecho).
+- [x] Sin ids, correos, nombres, idiomas ni umbrales de personas en código, migraciones ni plantillas: `herramientas/revisar_datos_fijos.sh` (16 valores del seed en 118 archivos, sin coincidencias; falla con un id del seed insertado a propósito). En CI falta ejecutarlo en GitHub (T31).
 - [x] Toda lectura y escritura de datos de titular filtrada por `creador_id`: `informe/consultas.test.ts`, `pruebas_bd/rls.bd.test.ts`.
-- [x] Punta a punta con 3 titulares: `pruebas_bd/punta_a_punta.bd.test.ts`, `pruebas_bd/rls.bd.test.ts` (3 titulares).
-- [ ] Carga con 200 titulares. Pendiente: T29.
-- [x] Paginación de `/informe`: `pruebas_bd/informe.bd.test.ts` (3 páginas sin repetir ni omitir), `herramientas/hito_demo.sh` (`limite=2`).
-- [ ] Contrato y contexto entregables a P3 con el estado de cada endpoint al día. Parcial: `docs/auditoria/informe-contrato.md` y `contexto-para-p3.md` existen (T1b), pero faltan endpoints de T21, T22, T34 y la revisión final de T32.
+- [x] Punta a punta con 3 titulares: `pruebas_bd/punta_a_punta.bd.test.ts`, `pruebas_bd/rls.bd.test.ts`.
+- [x] Carga con 200 titulares: `pruebas_bd/carga.bd.test.ts` (12,8 s de corrida, costo dentro del presupuesto, aislamiento en 20 titulares).
+- [x] Paginación de `/informe`: `pruebas_bd/informe.bd.test.ts`, `herramientas/hito_demo.sh` (`limite=2`).
+- [x] Contrato y contexto entregables a P3 con el estado de cada endpoint al día: `docs/auditoria/informe-contrato.md`, `docs/auditoria/contexto-para-p3.md` §1, validados contra `docs/openapi.yaml` por `pruebas/contrato.test.ts` y `pruebas_bd/informe.bd.test.ts`.
 
 **Canarios y estadística**
 - [x] Secretos de 80 bits, únicos: `pruebas/canarios.test.ts`.
-- [x] Siembra y retiro restauran el fragmento: `pruebas_bd/siembra.bd.test.ts`.
-- [x] Siembra y retiro en Edge Runtime: `pruebas/humo_edge.sh` (T16).
-- [x] Binomial y Holm contra referencias: `pruebas/estadistica.test.ts` con `referencias.json`, `pruebas_bd/fases_evaluacion.bd.test.ts`.
-- [ ] Holm por lotes a escala (5000 pruebas). Pendiente: T28.
-- [x] Monte Carlo: `pruebas/montecarlo.test.ts`.
+- [x] Siembra y retiro restauran el fragmento: `pruebas_bd/siembra.bd.test.ts`; en Edge Runtime: `pruebas/humo_edge.sh` (ejecutado OK el 2026-12-10).
+- [x] Binomial y Holm contra referencias: `pruebas/estadistica.test.ts` con `pruebas/referencias.json`, `pruebas_bd/fases_evaluacion.bd.test.ts`.
+- [x] Holm por lotes a escala: `pruebas_bd/reanudacion.bd.test.ts` (5000 pruebas en lotes de 2000, diferencia < 1e-9).
+- [x] Monte Carlo: `pruebas/montecarlo.test.ts`; prueba difusa: `pruebas/difusa.test.ts`.
 - [x] Preregistro inmutable: `pruebas_bd/preregistro.bd.test.ts`.
 - [x] Controles negativos y positivos invalidan cuando deben: `pruebas_bd/fases_evaluacion.bd.test.ts`, `pruebas_bd/punta_a_punta.bd.test.ts`.
 
 **Ejecución**
-- [ ] Lotes reanudables sin duplicar. Parcial: `pruebas_bd/fase_ejecutar.bd.test.ts` (T10b); falta la prueba de lote abortado de T28.
+- [x] Lotes reanudables sin duplicar: `pruebas_bd/fase_ejecutar.bd.test.ts`, `pruebas_bd/reanudacion.bd.test.ts`.
 - [x] Modelo caído aislado: `pruebas_bd/modelo_caido.bd.test.ts`.
 - [x] Presupuesto global y por titular con corte duro: `pruebas_bd/fase_ejecutar.bd.test.ts`, `pruebas_bd/presupuesto.bd.test.ts`.
 - [x] Cancelar, `fallida` y salud: `pruebas_bd/cancelar_salud.bd.test.ts`.
@@ -994,29 +995,29 @@ con `BD_PRUEBAS_URL`). Última corrida tras `supabase db reset`: auditoria 226 p
 **Seguridad y RLS**
 - [x] RLS: aislamiento, sin simulados ni corridas sin publicar para titulares, `anon` sin acceso: `pruebas_bd/rls.bd.test.ts`.
 - [x] `/informe` valida la propiedad en código y usa `service_role` filtrado: `pruebas_bd/informe.bd.test.ts`, `informe/consultas.test.ts`.
-- [ ] Sin secretos en logs, en correos ni en el repo. Parcial: `pruebas/registro.test.ts` filtra campos, pero la prueba completa de logs es T21, los correos T22, y la revisión de `git log -p` no se hizo.
-- [ ] `alta_creador` corregido (hecho: `pruebas_bd/alta_creador.bd.test.ts`, migración `20261210001000`); confirmación de correo activada en el proyecto (pendiente, operador; ver `limites-conocidos.md`).
+- [x] Sin secretos en logs: `pruebas_bd/observabilidad.bd.test.ts` (corrida completa capturando `console.*`). En correos: `pruebas_bd/correo.bd.test.ts`. En el repo: revisión de `git log -p --all` con patrones de llaves (`sk-`, JWT, `AKIA`, `AUDITORIA_LLAVE_*=`); la única coincidencia es el valor de desarrollo documentado `INGESTA_SECRET=demo-llave-local-solo-para-desarrollo` de `docs/auditoria/como-correr-y-probar.md` §2. `supabase/functions/.env` nunca se versionó.
+- [ ] `alta_creador` corregido (hecho: `pruebas_bd/alta_creador.bd.test.ts`, migración `20261210001000`). Pendiente: activar la confirmación de correo en el proyecto (operador; `docs/auditoria/operacion.md` §10).
 
 **Operación y despliegue**
-- [ ] Alertas de los 4 tipos y `operacion.md`. Pendiente: T21 y T32 (`operacion.md` no existe).
-- [ ] Candado de producción: hecho (`pruebas_bd/candado.bd.test.ts`). Migraciones idempotentes: escritas así y reaplicadas con `psql` sin errores tras el renombrado, sin prueba automática ni CI. Pendiente por eso.
-- [ ] CI pasa. Pendiente: T31.
-- [ ] Llaves de modelos y SMTP cargadas como secretos (operador). Pendiente.
-- [ ] Precios e ids de modelos verificados y anotados en `auditoria_modelos.nota` (operador). Pendiente.
-- [x] Modo `real` con proveedores externos declarado como no ejecutado en `docs/auditoria/metodologia.md` §10 y `limites-conocidos.md` §1. No se ejecutó; la declaración cumple el punto.
+- [x] Alertas de los 4 tipos (los 6 del esquema): `pruebas_bd/observabilidad.bd.test.ts` (`costo_alto`), `presupuesto.bd.test.ts`, `modelo_caido.bd.test.ts`, `punta_a_punta.bd.test.ts` y `cancelar_salud.bd.test.ts`; aviso al operador: `herramientas/probar_n8n.sh` caso E. `docs/auditoria/operacion.md` §7.
+- [x] Candado de producción: `pruebas_bd/candado.bd.test.ts`. Migraciones idempotentes: las 12 `*_auditoria_*.sql` reaplicadas con `ON_ERROR_STOP` tras `supabase db reset` sin errores (T31, local).
+- [ ] CI pasa. Pendiente: el workflow no se ha ejecutado en GitHub porque no se hizo push (T31; `docs/auditoria/limites-conocidos.md` §2).
+- [ ] Llaves de modelos y SMTP cargadas como secretos (operador). Pendiente; pasos en `docs/auditoria/operacion.md` §2 y §8.
+- [ ] Precios e ids de modelos verificados y anotados en `auditoria_modelos.nota` (operador). Pendiente; pasos en `docs/auditoria/operacion.md` §2.
+- [x] Modo `real` con proveedores externos declarado como no ejecutado: `docs/auditoria/metodologia.md` §10 y `limites-conocidos.md` §1.
 
 **Internacionalización**
 - [x] `es` y `en` completas; respaldo de idioma registrado: `pruebas_bd/plantillas_datos.bd.test.ts`, `pruebas/plantillas.test.ts`, `pruebas/prompts.test.ts`.
 
-**Privacidad [DECISION]** (sin decisión escrita del equipo ni de asesoría legal en el repo; `privacidad.md` no existe)
-- [ ] D1: consentimiento por defecto decidido. `opt_in` es el valor de trabajo, sin decisión formal.
-- [ ] D2: tratamiento de las obras `prohibido` decidido. Implementado como exclusión, sin decisión formal.
-- [ ] D3: retención decidida. Pendiente; además T24 no está hecha.
+**Privacidad [DECISION]** (sin decisión escrita del equipo ni de la asesoría legal; estado en `docs/auditoria/privacidad.md` §6)
+- [ ] D1: consentimiento por defecto decidido. Provisional `opt_in`.
+- [ ] D2: tratamiento de las obras `prohibido` decidido. Provisional: se excluyen.
+- [ ] D3: retención decidida. Provisional: 90 días (implementada en T24).
 - [ ] D4: términos de los proveedores verificados antes del modo `real`.
-- [ ] D5: base legal y aviso decididos, incluido que los compradores reciben texto con canario.
-- [ ] D8: texto de obra hacia proveedores decidido. Implementado como `recuerdo` sin texto para obras de pago, sin decisión formal.
+- [ ] D5: base legal y aviso decididos. Borrador en `docs/auditoria/privacidad.md` §7.
+- [ ] D8: texto de obra hacia proveedores decidido. Provisional: solo obras `libre`.
 - [ ] Borrador de aviso y términos revisado por asesoría legal.
 
 **Documentación**
-- [ ] `metodologia.md`, `operacion.md`, `privacidad.md`, `como-correr-y-probar.md`, `informe-contrato.md`, `contexto-para-p3.md`, `limites-conocidos.md`, `cambios-en-otros-modulos.md`. Existen 6 de 8; faltan `operacion.md` y `privacidad.md`.
-- [x] Límites fijos presentes en el informe y la documentación: `docs/auditoria/informe-contrato.md`, `metodologia.md` §12, `pruebas_bd/informe.bd.test.ts`. El correo (T22) no existe.
+- [x] `metodologia.md`, `operacion.md`, `privacidad.md`, `como-correr-y-probar.md`, `informe-contrato.md`, `contexto-para-p3.md`, `limites-conocidos.md`, `cambios-en-otros-modulos.md`: los 8 existen en `docs/auditoria/`, con índice en `README.md`, y enlazan entre sí (T32).
+- [x] Límites fijos presentes en el informe (`pruebas_bd/informe.bd.test.ts`), el correo (`pruebas_bd/correo.bd.test.ts`, límites 4 y 7 en el cuerpo) y la documentación (`docs/auditoria/metodologia.md` §12, `informe-contrato.md`).
