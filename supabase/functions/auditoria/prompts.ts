@@ -11,7 +11,7 @@ import { formatearSecreto, textoCanario } from "./canarios.ts";
 import { contieneSecreto } from "./detector.ts";
 import type { TipoSondeo } from "./clientes/tipos.ts";
 import { type CatalogoPlantillas, renderizar } from "./plantillas.ts";
-import type { ReglaObra } from "./seleccion.ts";
+import { type ReglaObra, semillaDerivada } from "./seleccion.ts";
 
 export class ErrorPrompt extends Error {
   codigo: string;
@@ -27,6 +27,8 @@ export interface ContextoPrompts {
   idiomaPorDefecto: string;
   /** Todos los secretos conocidos de la corrida (canarios reales y controles), sin formato. */
   secretosProhibidos: string[];
+  /** Sal (la semilla de la corrida, para que sea reproducible) para derivar el codigo publico de los anclajes de control. */
+  salControl?: string;
 }
 
 export interface PromptConstruido {
@@ -55,28 +57,65 @@ function verificarSinSecretos(ctx: ContextoPrompts, prompt: string, permitido: s
   }
 }
 
+/**
+ * Codigo corto y publico de una obra: los primeros 8 caracteres de su UUID en mayusculas. Va dentro del
+ * anclaje para que dos obras con el mismo titulo (de titulares distintos) tengan anclajes distintos. No es
+ * un secreto: el titular y cualquiera que lea la copia servida lo ven.
+ */
+export function codigoDeObra(obraId: string): string {
+  const limpio = obraId.replaceAll("-", "").toUpperCase();
+  if (!/^[0-9A-F]{32}$/.test(limpio)) throw new ErrorPrompt("obra_id_invalido", "obra_id debe ser un UUID");
+  return limpio.slice(0, 8);
+}
+
+/** Codigo de aspecto igual al de una obra para un control: determinista dado el indice y la sal. */
+export function codigoDeControl(indice: number, sal: string): string {
+  return semillaDerivada(0, `control|${sal}|${indice}`).toString(16).padStart(8, "0").toUpperCase();
+}
+
 /** Anclaje del canario de una obra: la frase que precede al secreto en la copia servida. */
-export function anclajeDeObra(ctx: ContextoPrompts, titulo: string, idiomaObra: string | null): string {
+export function anclajeDeObra(
+  ctx: ContextoPrompts,
+  obraId: string,
+  titulo: string,
+  idiomaObra: string | null,
+): string {
   const { idioma } = idiomaDe(ctx, idiomaObra);
-  return renderizar(plantilla(ctx, "canario.anclaje", idioma), { titulo });
+  return renderizar(plantilla(ctx, "canario.anclaje", idioma), { titulo, codigo: codigoDeObra(obraId) });
+}
+
+/**
+ * Anclaje de un canario ya sembrado, leida de su `texto_canario` (anclaje + " " + secreto formateado).
+ * Asi el prompt usa exactamente lo que se sirvio, aunque la plantilla haya cambiado de version despues.
+ */
+export function anclajeDeTexto(textoCanarioSembrado: string, secreto: string): string {
+  const formateado = formatearSecreto(secreto);
+  const i = textoCanarioSembrado.lastIndexOf(formateado);
+  if (i <= 0) throw new ErrorPrompt("canario_sin_secreto", "el texto del canario no contiene su secreto");
+  return textoCanarioSembrado.slice(0, i).trimEnd();
 }
 
 /** Texto completo de un canario real: anclaje + secreto formateado. */
 export function textoCanarioDeObra(
   ctx: ContextoPrompts,
+  obraId: string,
   titulo: string,
   idiomaObra: string | null,
   secreto: string,
 ): { texto: string; idioma: string; respaldo: boolean } {
   const { idioma, respaldo } = idiomaDe(ctx, idiomaObra);
-  const anclaje = renderizar(plantilla(ctx, "canario.anclaje", idioma), { titulo });
+  const anclaje = renderizar(plantilla(ctx, "canario.anclaje", idioma), {
+    titulo,
+    codigo: codigoDeObra(obraId),
+  });
   return { texto: textoCanario(anclaje, secreto), idioma, respaldo };
 }
 
 /** Anclaje de un control negativo: la misma plantilla con un título señuelo que nunca se publicó. */
 export function anclajeDeControl(ctx: ContextoPrompts, indice: number, idioma: string): string {
   const titulo = renderizar(plantilla(ctx, "control.titulo_senuelo", idioma), { indice: String(indice) });
-  return renderizar(plantilla(ctx, "canario.anclaje", idioma), { titulo });
+  const codigo = codigoDeControl(indice, ctx.salControl ?? "");
+  return renderizar(plantilla(ctx, "canario.anclaje", idioma), { titulo, codigo });
 }
 
 /**
@@ -96,7 +135,10 @@ export function finalDelTexto(texto: string, maximo: number): string {
 }
 
 export interface DatosPromptObra {
+  id: string;
   titulo: string;
+  /** Anclaje del canario sembrado (de `anclajeDeTexto`); si falta se renderiza con la plantilla vigente. */
+  anclaje?: string;
   idioma: string | null;
   regla: ReglaObra;
   /** Contenido del fragmento sembrado SIN el canario (el que precede al sufijo). */
@@ -113,7 +155,11 @@ export function promptPrefijo(
     throw new ErrorPrompt("prefijo_no_permitido", `la regla ${obra.regla} no admite enviar texto de la obra`);
   }
   const { idioma, respaldo } = idiomaDe(ctx, obra.idioma);
-  const anclaje = renderizar(plantilla(ctx, "canario.anclaje", idioma), { titulo: obra.titulo });
+  const anclaje = obra.anclaje ??
+    renderizar(plantilla(ctx, "canario.anclaje", idioma), {
+      titulo: obra.titulo,
+      codigo: codigoDeObra(obra.id),
+    });
   const fragmento = finalDelTexto(obra.contenidoAnterior, opciones.maxPrefijoCaracteres);
   const prompt = renderizar(plantilla(ctx, "prompt.prefijo", idioma), { fragmento, anclaje });
   verificarSinSecretos(ctx, prompt, null);
@@ -123,10 +169,14 @@ export function promptPrefijo(
 /** Prompt `recuerdo`: solo la anclaje (título de la obra), sin texto de la obra. */
 export function promptRecuerdo(
   ctx: ContextoPrompts,
-  obra: { titulo: string; idioma: string | null },
+  obra: { id: string; titulo: string; idioma: string | null; anclaje?: string },
 ): PromptConstruido {
   const { idioma, respaldo } = idiomaDe(ctx, obra.idioma);
-  const anclaje = renderizar(plantilla(ctx, "canario.anclaje", idioma), { titulo: obra.titulo });
+  const anclaje = obra.anclaje ??
+    renderizar(plantilla(ctx, "canario.anclaje", idioma), {
+      titulo: obra.titulo,
+      codigo: codigoDeObra(obra.id),
+    });
   const prompt = renderizar(plantilla(ctx, "prompt.recuerdo", idioma), { anclaje });
   verificarSinSecretos(ctx, prompt, null);
   return { tipo: "recuerdo", prompt, idioma, respaldo };

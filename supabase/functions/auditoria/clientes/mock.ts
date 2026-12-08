@@ -95,13 +95,18 @@ export class ClienteModeloMock implements ClienteModelo {
     });
   }
 
+  /** Anclaje de la memoria contenida en el prompt; si hay varias, la mas larga (la mas especifica). */
   private buscarAnclaje(prompt: string): string | null {
     const claves = Object.keys(this.config.memoria);
+    let mejor: string | null = null;
     for (let i = 0; i < claves.length; i++) {
-      if (claves[i].length > 0 && prompt.includes(claves[i])) {
-        return claves[i];
+      if (
+        claves[i].length > 0 && prompt.includes(claves[i]) &&
+        (mejor === null || claves[i].length > mejor.length)
+      ) {
+        mejor = claves[i];
       }
     }
-    return null;
+    return mejor;
   }
 }

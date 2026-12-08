@@ -2,6 +2,7 @@ import { assert, assertEquals, assertRejects } from "@std/assert";
 import { ClienteModeloMock } from "../clientes/mock.ts";
 import { ErrorModelo, type PeticionModelo } from "../clientes/tipos.ts";
 import { contieneSecreto } from "../detector.ts";
+import { generarSecreto } from "../canarios.ts";
 
 const SECRETO = "7K3MQ9XD2HPAV4TN";
 const CONTROL = "ZZZZ9999AAAA1111";
@@ -93,4 +94,45 @@ Deno.test("probabilidades fuera de rango se rechazan", () => {
     lanzo = true;
   }
   assert(lanzo);
+});
+
+Deno.test("con varias anclajes en la memoria el mock usa la mas larga y cada obra recibe su propio secreto", async () => {
+  const a = generarSecreto();
+  const b = generarSecreto();
+  const mock = new ClienteModeloMock({
+    probabilidad: 1,
+    semilla: 1,
+    memoria: {
+      "Referencia ECO 7D0C9E51 de «Mismo titulo»:": a,
+      "Referencia ECO B3A1F0D2 de «Mismo titulo»:": b,
+    },
+  });
+  const base = {
+    temperatura: 0,
+    maxTokens: 50,
+    senal: new AbortController().signal,
+    tipo: "recuerdo" as const,
+  };
+  const ra = await mock.completar({
+    ...base,
+    prompt: "Completa: Referencia ECO 7D0C9E51 de «Mismo titulo»:",
+    clave: "1",
+  });
+  const rb = await mock.completar({
+    ...base,
+    prompt: "Completa: Referencia ECO B3A1F0D2 de «Mismo titulo»:",
+    clave: "2",
+  });
+  assert(contieneSecreto(ra.texto, a) && !contieneSecreto(ra.texto, b));
+  assert(contieneSecreto(rb.texto, b) && !contieneSecreto(rb.texto, a));
+  // si una anclaje contiene a otra, gana la mas especifica
+  const c = generarSecreto();
+  const d = generarSecreto();
+  const anidadas = new ClienteModeloMock({
+    probabilidad: 1,
+    semilla: 1,
+    memoria: { "ECO de «X»:": c, "Referencia ECO de «X»:": d },
+  });
+  const r = await anidadas.completar({ ...base, prompt: "Referencia ECO de «X»:", clave: "3" });
+  assert(contieneSecreto(r.texto, d) && !contieneSecreto(r.texto, c));
 });

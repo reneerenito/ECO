@@ -513,10 +513,24 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     (edge runtime): los 4 pasos dieron lo esperado (11 lotes hasta `terminada`; informe `SIMULACION` con 3 obras, 7
     límites y `siguiente_cursor`; 403 `modo_no_permitido` con el JWT del titular; 404 `informe_no_disponible` en
     `real`). Después, `supabase db reset` y `deno test` completo: 199 + 2 + 22 en verde.
-    Hallazgo: dos obras con el mismo título comparten anclaje, y el mock solo recuerda un secreto por anclaje (en una
-    base real con títulos repetidos entre titulares, un modelo tampoco podría distinguir). Va a `limites-conocidos.md`.
+    Hallazgo: dos obras con el mismo título compartían anclaje, y el mock solo recordaba un secreto por anclaje (un
+    modelo real tampoco habría podido distinguirlas). Corregido después del HITO: ver «Corrección de anclajes».
     T14 (workflows de n8n) no se hizo en esta tanda: sigue abierta, así que el bloque NUCLEO-DEMO no queda
     totalmente cerrado aunque el recorrido y las pruebas del HITO pasan.
+
+### Corrección de anclajes (2026-12-09, posterior al HITO)
+
+* La plantilla `canario.anclaje` pasó a la versión 2 con `{codigo}` (8 primeros caracteres del UUID de la obra, en
+  mayúsculas), en `es` y `en`: migración nueva `M/20261210000800_auditoria_plantillas_anclaje_v2.sql`, sin tocar la
+  `0400` ya aplicada. `VERSION_METODOLOGIA` subió a `1.1.0`; design §7.1, §15 y §6.7 actualizados.
+* `prompts.ts`: `codigoDeObra`, `codigoDeControl` (mismo aspecto, derivado del índice y de la semilla de la corrida, así
+  los hashes de los prompts de control negativo siguen siendo reproducibles) y `anclajeDeTexto`. Los prompts `recuerdo` y
+  `prefijo` usan el anclaje **sembrado** (leído de `texto_canario`), no el de la plantilla vigente, así que los canarios
+  ya sembrados con la versión 1 siguen alineados con sus prompts.
+* El mock elige la anclaje más larga cuando varias aparecen en el prompt.
+* Pruebas nuevas: `anclajes.bd.test.ts` (dos obras con el mismo título de titulares distintos: anclajes distintos, cada
+  respuesta trae el secreto de su obra y no el de la otra, y con memoria solo de A la detección es de A y B queda
+  `sin_hallazgos`), una prueba en `prompts.test.ts` y otra en `mock.test.ts`.
 
 ---
 

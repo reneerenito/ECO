@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Versión del contrato | `1.0` |
-| Versión de metodología | `1.0.0` |
+| Versión de metodología | `1.1.0` |
 | Estado del endpoint | **implementado** (tarea T11, `supabase/functions/informe`). |
 | Retrocompatibilidad | Conserva todos los campos de la propuesta mínima de `docs/openapi.yaml`: `creador_id`, `periodo`, `modelos_sondeados`, `obras_auditadas`, `detecciones`, `umbral`, y en `resultados[]`: `obra_id`, `modelo`, `canario_detectado`, `p_valor`. Lo demás es nuevo y solo agrega. |
 
@@ -121,7 +121,7 @@ de la respuesta lo indica.
     "Una detección prueba la procedencia de la cadena (salió de la copia con canario), no que el uso fuera ilegal ni sin licencia.",
     "No encontrar nada no prueba que no hayan usado la obra."
   ],
-  "version_metodologia": "1.0.0",
+  "version_metodologia": "1.1.0",
   "generado_en": "2026-12-09T15:04:05Z"
 }
 ```

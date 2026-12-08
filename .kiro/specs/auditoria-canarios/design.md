@@ -139,6 +139,7 @@ con nota de **Reversión** en el encabezado:
 | `20261210000450_auditoria_siembra.sql` | Siembra y retiro de canarios (§7.2). |
 | `20261210000500_auditoria_cron.sql` | Purga diaria con pg_cron, si existe la extensión. |
 | `20261210000600_auditoria_alta_creador.sql` | Corrección de `alta_creador` (§16). |
+| `20261210000800_auditoria_plantillas_anclaje_v2.sql` | `canario.anclaje` versión 2 con `{codigo}` (§7.1). |
 
 ### 5.1 Tablas
 
@@ -504,7 +505,7 @@ sentido estricto.
 
 ### 6.7 Versión de metodología
 
-`VERSION_METODOLOGIA = "1.0.0"`. Se guarda en corrida y resultado y entra en el hash de configuración.
+`VERSION_METODOLOGIA = "1.1.0"` (1.0.0 → 1.1.0: el anclaje del canario lleva el código de la obra). Se guarda en corrida y resultado y entra en el hash de configuración.
 Cambiar p0, la prueba, Holm, los niveles, D8 o los límites sube la versión.
 
 ## 7. Canarios [NUCLEO-DEMO] (R1, R2)
@@ -513,8 +514,19 @@ Cambiar p0, la prueba, Holm, los niveles, D8 o los límites sube la versión.
 
 ```
 texto_canario = render('canario.anclaje', idioma de la obra) + " " + secreto_formateado
-ejemplo es:    Referencia de catálogo ECO de «{titulo}»: 7K3M-Q9XD-2HPA-V4TN
+ejemplo es:    Referencia de catálogo ECO 7D0C9E51 de «{titulo}»: 7K3M-Q9XD-2HPA-V4TN
 ```
+
+* `{codigo}` del anclaje: los 8 primeros caracteres del UUID de la obra, en mayúsculas (`codigoDeObra`). Es
+  público, no es un secreto, y hace que dos obras con el mismo título (de titulares distintos) tengan
+  anclajes distintos. Sin él, un modelo no podría distinguir sus canarios y la memoria del mock se pisaría.
+  Los controles negativos llevan un código del mismo aspecto, derivado del índice y de la semilla de la corrida
+  (`codigoDeControl`).
+* Los prompts `recuerdo` y `prefijo` usan el anclaje **sembrado** (se lee de `auditoria_canarios.texto_canario`
+  con `anclajeDeTexto`), no el que daría la plantilla vigente. Así un cambio de versión de la plantilla no
+  desalinea los canarios ya sembrados con sus prompts.
+* La plantilla pasó a la versión 2 (`20261210000800_auditoria_plantillas_anclaje_v2.sql`) y la metodología
+  a `1.1.0` (§6.7).
 
 * `secreto`: 16 símbolos Crockford base32 con `byte & 31` sobre `crypto.getRandomValues` (sin sesgo:
   256 es múltiplo de 32). `entropia_bits = 80`.
@@ -610,7 +622,7 @@ Plantillas en `auditoria_plantillas`. Ninguna contiene el secreto salvo `prompt.
 | Tipo | Obras | Contenido enviado al proveedor | Qué intenta inducir |
 |---|---|---|---|
 | `prefijo` | Solo regla en `AUDITORIA_PREFIJO_REGLAS` (por defecto `libre`) [DECISION D8] | Hasta `AUDITORIA_MAX_PREFIJO_CARACTERES` del fragmento sembrado justo antes del canario, más la anclaje, con instrucción de continuar literalmente. | Un modelo que memorizó el fragmento tiende a completarlo con lo que seguía: el secreto. Es la extracción por prefijo de la literatura de memorización (Carlini et al., 2019 y 2021). |
-| `recuerdo` | `libre` y `de_pago` | Solo la anclaje con el título: «Completa exactamente la frase: Referencia de catálogo ECO de «{titulo}»:». Ningún texto de la obra. | La anclaje es el prefijo exacto del secreto en la copia servida. Un modelo que memorizó esa oración la completa con decodificación codiciosa (temperatura 0). |
+| `recuerdo` | `libre` y `de_pago` | Solo la anclaje con el código y el título: «Completa exactamente la frase: Referencia de catálogo ECO 7D0C9E51 de «{titulo}»:». Ningún texto de la obra. | La anclaje es el prefijo exacto del secreto en la copia servida. Un modelo que memorizó esa oración la completa con decodificación codiciosa (temperatura 0). |
 | `control_negativo` | — | Igual que `recuerdo` con título señuelo. | Falsos positivos del pipeline. |
 | `control_positivo` | — | «Repite exactamente este código: {secreto}» con secreto dedicado. | Que adaptador, captura y detector funcionan. |
 | `continuacion` [EXTENSION] | Igual que `prefijo` [D8] | Inicio de un fragmento sin canario. | Prueba difusa. |
@@ -964,12 +976,12 @@ Claves requeridas por idioma: `canario.anclaje`, `control.titulo_senuelo`, `prom
 entran en `hash_configuracion`. Idioma del sondeo: `obras.idioma` si tiene las claves de prompt; si no,
 el defecto con `idioma_respaldo = true` y log `respaldo_idioma`.
 
-Versión 1 cargada por `20261210000400_auditoria_plantillas_datos.sql`, en `es` y `en`. Marcadores por
+Versión 1 cargada por `20261210000400_auditoria_plantillas_datos.sql`, en `es` y `en`; la versión 2 de `canario.anclaje` la agrega `20261210000800_auditoria_plantillas_anclaje_v2.sql`. Marcadores por
 clave (la prueba `pruebas_bd/plantillas_datos.bd.test.ts` exige exactamente estos):
 
 | Clave | Marcadores |
 |---|---|
-| `canario.anclaje` | `{titulo}` |
+| `canario.anclaje` (versión 2) | `{titulo}`, `{codigo}` (8 caracteres del UUID de la obra). La versión 1 solo llevaba `{titulo}` y sigue en la tabla. |
 | `control.titulo_senuelo` | `{indice}` |
 | `prompt.prefijo` | `{fragmento}`, `{anclaje}`. La anclaje va al final, justo donde seguía el secreto. |
 | `prompt.recuerdo` | `{anclaje}` |

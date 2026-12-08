@@ -73,9 +73,8 @@ El guion hace, en orden, y falla si algún paso no da lo esperado:
 Para usar otro periodo: `ECO_DEMO_PERIODO=2026-10 bash …`. Para ver `sin_hallazgos` en lugar de `evidencia`, pon
 `AUDITORIA_MOCK_PROBABILIDAD=0` en `supabase/functions/.env` (para `demo.ts`).
 
-Límite a tener en cuenta: dos obras con el mismo título (de titulares distintos) comparten el texto de anclaje, y el mock
-solo recuerda un secreto por anclaje. Si corres varias veces `datos_sinteticos.ts` con la misma semilla en la misma base, los
-titulares repetidos se pisan entre sí en el mock. Haz `supabase db reset` entre demos.
+Dos obras con el mismo título ya no se confunden: el anclaje del canario lleva un código de 8 caracteres del UUID de la
+obra. Aun así conviene `supabase db reset` entre demos para partir de una base limpia.
 
 ## 5. Herramientas
 

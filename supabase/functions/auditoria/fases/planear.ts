@@ -7,6 +7,7 @@ import { codigoSql, conPuntoDeGuardado, type Ejecutor } from "../bd.ts";
 import { entropiaBits, formatearSecreto, generarSecreto, textoCanario } from "../canarios.ts";
 import {
   anclajeDeControl,
+  anclajeDeTexto,
   claveSondeo,
   type ContextoPrompts,
   cotaUsd,
@@ -197,8 +198,12 @@ async function planearTitular(
     const obra = elegidas[i];
     const tipos = tiposDeSondeo(obra.regla, ctx.config.prefijoReglas);
     const [canario] = await ctx.sql`
-      select secreto from auditoria_canarios
+      select secreto, texto_canario from auditoria_canarios
        where obra_id = ${obra.id}::uuid and tipo = 'real' and retirado_en is null`;
+    // el prompt usa el anclaje que de verdad se sirvio (incluye el codigo de la obra)
+    const anclaje = canario
+      ? anclajeDeTexto(canario.texto_canario as string, canario.secreto as string)
+      : undefined;
     const ctxPrompts: ContextoPrompts = {
       catalogo: ctx.catalogo,
       idiomaPorDefecto: ctx.config.idiomaPorDefecto,
@@ -210,6 +215,8 @@ async function planearTitular(
         const contenido = await contenidoParaPrefijo(ctx, obra.id);
         if (contenido === null || contenido.trim() === "") continue; // sin texto no hay prefijo
         prompts.push(promptPrefijo(ctxPrompts, {
+          id: obra.id,
+          anclaje,
           titulo: obra.titulo,
           idioma: obra.idioma,
           regla: obra.regla,
@@ -219,7 +226,9 @@ async function planearTitular(
           prefijoReglas: ctx.config.prefijoReglas,
         }));
       } else if (tipos[t] === "recuerdo") {
-        prompts.push(promptRecuerdo(ctxPrompts, { titulo: obra.titulo, idioma: obra.idioma }));
+        prompts.push(
+          promptRecuerdo(ctxPrompts, { id: obra.id, anclaje, titulo: obra.titulo, idioma: obra.idioma }),
+        );
       }
     }
     for (let m = 0; m < modelos.length; m++) {
@@ -312,6 +321,7 @@ async function planearControles(
     catalogo: ctx.catalogo,
     idiomaPorDefecto: idioma,
     secretosProhibidos: secretos,
+    salControl: String(ctx.corrida.semilla),
   };
 
   // controles negativos: uno por obra sondeada, minimo AUDITORIA_MIN_CONTROLES

@@ -113,7 +113,7 @@ export const faseSembrar: Fase = {
       let hecho = false;
       for (let intento = 0; intento < INTENTOS_SECRETO && !hecho; intento++) {
         const secreto = generarSecreto();
-        const texto = textoCanarioDeObra(ctxPrompts, obra.titulo, obra.idioma, secreto);
+        const texto = textoCanarioDeObra(ctxPrompts, obra.id, obra.titulo, obra.idioma, secreto);
         try {
           const resultado = await conPuntoDeGuardado(
             ctx.sql,

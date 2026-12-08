@@ -2,6 +2,7 @@
 // Orden de evaluacion: parametros (400), autenticacion (401), propiedad y modo (403), existencia (404).
 import { CORS, error, igualesSeguro } from "../_shared/http.ts";
 import type { ResultadoConfig } from "../auditoria/config.ts";
+import { VERSION_METODOLOGIA } from "../auditoria/estadistica.ts";
 import { type ConsultasInforme, consultasInforme, type CursorInforme, type Db } from "./consultas.ts";
 
 export const VERSION_CONTRATO = "1.0";
@@ -241,7 +242,7 @@ async function construirInforme(
       pagina: { limite: p.limite, total_resultados: 0, siguiente_cursor: null },
       resumen: texto("informe.resumen.inactiva"),
       limites,
-      version_metodologia: "1.0.0",
+      version_metodologia: VERSION_METODOLOGIA,
       generado_en: generadoEn,
     };
   }

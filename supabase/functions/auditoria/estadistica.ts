@@ -1,7 +1,7 @@
 // Motor estadistico de la auditoria (design §6). Funciones puras: sin red, sin base de datos.
 // Todos los bucles son explicitos.
 
-export const VERSION_METODOLOGIA = "1.0.0";
+export const VERSION_METODOLOGIA = "1.1.0";
 
 export const BITS_SECRETO = 80;
 export const LARGO_SECRETO = 16;

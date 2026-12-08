@@ -17,14 +17,14 @@ import { codigoDeError, conectar, SIN_BD } from "./ayudas/bd.ts";
 const opciones = { ignore: SIN_BD, sanitizeResources: false, sanitizeOps: false };
 const IDIOMAS = ["es", "en"];
 const PATRON_SECRETO = /[0-9A-Z]{4}(-[0-9A-Z]{4}){3}/;
-const MIGRACION = new URL(
-  "../../../migrations/20261210000400_auditoria_plantillas_datos.sql",
-  import.meta.url,
-);
+const MIGRACIONES = [
+  "20261210000400_auditoria_plantillas_datos.sql",
+  "20261210000800_auditoria_plantillas_anclaje_v2.sql",
+].map((n) => new URL(`../../../migrations/${n}`, import.meta.url));
 
 /** Marcadores permitidos por clave (documentados en el encabezado de la migración). */
 const MARCADORES: Record<string, string[]> = {
-  "canario.anclaje": ["titulo"],
+  "canario.anclaje": ["titulo", "codigo"],
   "control.titulo_senuelo": ["indice"],
   "prompt.prefijo": ["fragmento", "anclaje"],
   "prompt.recuerdo": ["anclaje"],
@@ -73,7 +73,7 @@ Deno.test({
     const sql = conectar();
     try {
       const conteo = await sql`
-        select idioma, count(*)::int as n from auditoria_plantillas
+        select idioma, count(distinct clave)::int as n from auditoria_plantillas
          where idioma = any(${IDIOMAS}) and clave = any(${CLAVES_REQUERIDAS}) group by idioma order by idioma`;
       assertEquals(conteo.length, 2);
       for (const fila of conteo) assertEquals(fila.n, 21, `conteo de ${fila.idioma}`);
@@ -135,7 +135,10 @@ Deno.test({
       );
     }
     for (const idioma of IDIOMAS) {
-      const anclaje = renderizar(catalogo.obtener("canario.anclaje", idioma)!.texto, { titulo: "Una obra" });
+      const anclaje = renderizar(catalogo.obtener("canario.anclaje", idioma)!.texto, {
+        titulo: "Una obra",
+        codigo: "1A2B3C4D",
+      });
       const recuerdo = renderizar(catalogo.obtener("prompt.recuerdo", idioma)!.texto, { anclaje });
       const prefijo = renderizar(catalogo.obtener("prompt.prefijo", idioma)!.texto, {
         fragmento: "texto previo",
@@ -176,7 +179,10 @@ Deno.test({
     for (const idioma of IDIOMAS) {
       const secretoPositivo = generarSecreto();
       const secretoCanario = generarSecreto();
-      const anclaje = renderizar(catalogo.obtener("canario.anclaje", idioma)!.texto, { titulo: "Obra X" });
+      const anclaje = renderizar(catalogo.obtener("canario.anclaje", idioma)!.texto, {
+        titulo: "Obra X",
+        codigo: "1A2B3C4D",
+      });
       const mock = new ClienteModeloMock({
         probabilidad: 1,
         semilla: 7,
@@ -198,7 +204,7 @@ Deno.test({
 });
 
 Deno.test({
-  name: "reaplicar la migracion de plantillas no duplica ni cambia filas",
+  name: "reaplicar las migraciones de plantillas no duplica ni cambia filas",
   ...opciones,
   fn: async () => {
     const sql = conectar();
@@ -206,13 +212,40 @@ Deno.test({
       const [antes] =
         await sql`select count(*)::int as n, md5(string_agg(clave || idioma || texto, '' order by clave, idioma)) as h
                                   from auditoria_plantillas`;
-      const migracion = await Deno.readTextFile(MIGRACION);
-      assertEquals(await codigoDeError(() => sql.unsafe(migracion)), null);
+      for (let i = 0; i < MIGRACIONES.length; i++) {
+        const migracion = await Deno.readTextFile(MIGRACIONES[i]);
+        assertEquals(await codigoDeError(() => sql.unsafe(migracion)), null);
+      }
       const [despues] =
         await sql`select count(*)::int as n, md5(string_agg(clave || idioma || texto, '' order by clave, idioma)) as h
                                     from auditoria_plantillas`;
       assertEquals(despues.n, antes.n);
       assertEquals(despues.h, antes.h);
+    } finally {
+      await sql.end();
+    }
+  },
+});
+
+Deno.test({
+  name:
+    "canario.anclaje: la version 1 sigue en la base y la version activa mas alta (2) lleva el codigo de la obra",
+  ...opciones,
+  fn: async () => {
+    const { catalogo } = await leerCatalogo();
+    for (const idioma of IDIOMAS) {
+      const activa = catalogo.obtener("canario.anclaje", idioma)!;
+      assertEquals(activa.version, 2);
+      assertEquals([...marcadoresDe(activa.texto)].sort(), ["codigo", "titulo"]);
+      const a = renderizar(activa.texto, { titulo: "Mismo titulo", codigo: "AAAAAAAA" });
+      const b = renderizar(activa.texto, { titulo: "Mismo titulo", codigo: "BBBBBBBB" });
+      assert(a !== b);
+    }
+    const sql = conectar();
+    try {
+      const v1 =
+        await sql`select 1 from auditoria_plantillas where clave = 'canario.anclaje' and version = 1`;
+      assertEquals(v1.length, 2);
     } finally {
       await sql.end();
     }
