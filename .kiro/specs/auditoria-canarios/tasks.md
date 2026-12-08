@@ -83,7 +83,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     - Se agregaron checks que el diseño no listaba: canario real con titular, control con corrida,
       sondeo de obra con obra y titular, y `k_detecciones <= n_sondeos`.
 
-- [ ] **T1b. Contrato de `/informe` y contexto para P3, primera versión** [NUCLEO-DEMO] (R8, R20.2)
+- [x] **T1b. Contrato de `/informe` y contexto para P3, primera versión** [NUCLEO-DEMO] (R8, R20.2)
   - Reescribir `D/informe-contrato.md` y crear `D/contexto-para-p3.md`. Ambos deben ser autocontenidos,
     para que un agente de IA construya el panel y el reparto sin leer este spec. Solo contienen contexto
     y contratos, sin órdenes.
@@ -128,6 +128,15 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     Los dos documentos se pueden entregar a P3 sin más contexto. T11 los ajusta si la implementación
     cambia algo, y T32 los completa.
   - Depende de: T1
+  - **Notas de cierre (2026-12-08):**
+    - La verificación por PostgREST con un usuario temporal encontró que el `upsert` de `supabase-js`
+      fallaba con 403. PostgREST genera `on conflict do update set creador_id = excluded.creador_id`, y
+      `authenticated` no tenía `update (creador_id)`.
+    - Se corrigió en `M/20261210000100_auditoria_tablas.sql`, que no está publicada, y en design §5.2.
+      Es seguro porque la política exige `creador_id = mi_creador_id()` antes y después.
+    - Después de la corrección pasan: upsert al activar y al desactivar, update parcial, upsert con el
+      id de otro titular rechazado por RLS, `select *` de resultados con 403, `select` explícito con
+      200, y `anon` con 401.
 
 - [ ] **T2. Funciones SQL y triggers** [NUCLEO-DEMO] (R6, R8, R10, R11, R12)
   - `M/20261210000200_auditoria_funciones.sql` con estas funciones:

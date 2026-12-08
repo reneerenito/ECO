@@ -370,7 +370,10 @@ create policy "titular cambia su preferencia" on public.auditoria_preferencias
 grant select on public.auditoria_preferencias to authenticated;
 grant insert (creador_id, auditoria_activa, correo_activo, idioma_informe, modo_siembra)
   on public.auditoria_preferencias to authenticated;
-grant update (auditoria_activa, correo_activo, idioma_informe, modo_siembra)
+-- creador_id también en update: el upsert de PostgREST (supabase-js .upsert) genera
+-- "on conflict do update set creador_id = excluded.creador_id, ...". Es seguro porque la
+-- política exige creador_id = mi_creador_id() antes y después, así que no se puede reasignar.
+grant update (creador_id, auditoria_activa, correo_activo, idioma_informe, modo_siembra)
   on public.auditoria_preferencias to authenticated;
 
 -- El resto de tablas no tiene políticas: solo service_role.

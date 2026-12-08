@@ -361,7 +361,7 @@ create policy "titular cambia su preferencia" on auditoria_preferencias for upda
   using (creador_id = public.mi_creador_id()) with check (creador_id = public.mi_creador_id());
 grant select on auditoria_preferencias to authenticated;
 grant insert (creador_id, auditoria_activa, correo_activo, idioma_informe, modo_siembra),
-      update (auditoria_activa, correo_activo, idioma_informe, modo_siembra)
+      update (creador_id, auditoria_activa, correo_activo, idioma_informe, modo_siembra)  -- creador_id: lo exige el upsert de PostgREST
   on auditoria_preferencias to authenticated;
 ```
 
