@@ -714,11 +714,22 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
       `auditoria_borrar_canarios_retirados` (solo `service_role`). El borrado de filas de `auditorias` (P1) quedó
       registrado en `D/cambios-en-otros-modulos.md`; `contexto-para-p3.md` marca el endpoint como implementado.
 
-- [ ] **T24. Retención** [NUCLEO-LANZAMIENTO] (R7.8)
+- [x] **T24. Retención** [NUCLEO-LANZAMIENTO] (R7.8)
   - `auditoria_purgar_retencion` y `M/20261210000500_auditoria_cron.sql` (solo si existe `pg_cron`).
   - **Terminado:** en la prueba, los sondeos viejos quedan sin prompt ni respuesta y conservan sus
     hashes.
   - Depende de: T2
+  - **Notas de cierre (2026-12-10):**
+    - `M/20261210001200_auditoria_retencion.sql` (`auditoria_purgar_retencion(dias)`, solo `service_role`) y
+      `M/20261210001300_auditoria_cron.sql` (trabajo diario 03:17 UTC con `pg_cron` si la extensión existe; si no, un
+      NOTICE). Los números son 1200 y 1300 y no 0500, por la misma razón que en T21.
+    - El cron usa 90 días fijos porque corre dentro de Postgres y no ve `AUDITORIA_RETENCION_DIAS`. Para usar la
+      variable está `POST /auditoria/retencion/purgar`. Queda en `operacion.md` y `limites-conocidos.md`.
+    - `pruebas_bd/retencion.bd.test.ts` (3 pruebas): lo viejo pierde `prompt` y `respuesta` y conserva hashes, costo y
+      clave; lo reciente y lo sin terminar no se toca; repetir da 0; `anon` y `authenticated` no ejecutan; el cron está
+      programado; el endpoint usa la variable y exige la llave. Las tres migraciones nuevas se reaplicaron con `psql`
+      sin errores.
+    - Resultado: auditoría 242 pruebas OK, informe 2 OK, P1 y P2 22 OK.
 
 - [x] **T25. Candado de producción** [NUCLEO-LANZAMIENTO] (R16.3)
   - **Terminado:** con `ECO_ENTORNO=produccion`, la corrida simulada responde 400, el informe simulado

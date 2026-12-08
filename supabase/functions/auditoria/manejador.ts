@@ -197,6 +197,13 @@ export function crearManejador(deps: DepsServidor): (req: Request) => Promise<Re
         return json(await registrarResultado(deps.sql, id, cuerpo.ok, texto));
       }
 
+      if (req.method === "POST" && ruta === "/retencion/purgar") {
+        // usa AUDITORIA_RETENCION_DIAS de la configuracion; el cron de pg_cron usa 90 fijo (migracion 1300)
+        const [r] = await deps.sql`select auditoria_purgar_retencion(${config.retencionDias}::int) as n`;
+        registrar("info", "retencion_purgada", { conteo: Number(r.n) });
+        return json({ purgados: Number(r.n), retencion_dias: config.retencionDias });
+      }
+
       if (req.method === "GET" && ruta === "/alertas/pendientes") {
         return json({ alertas: await alertasPendientes(deps.sql) });
       }
