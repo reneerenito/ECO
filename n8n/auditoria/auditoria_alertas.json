@@ -1,0 +1,265 @@
+{
+  "name": "ECO · Auditoría · alertas al operador",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "a01",
+      "name": "Cada 15 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a02",
+      "name": "Ejecución manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0",
+              "name": "base_url",
+              "value": "={{ $vars.eco_base_url || $env.ECO_BASE_URL }}",
+              "type": "string"
+            },
+            {
+              "id": "a1",
+              "name": "correo_operador",
+              "value": "={{ $vars.eco_correo_operador || $env.ECO_CORREO_OPERADOR }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "remitente",
+              "value": "={{ $vars.eco_correo_remitente || $env.ECO_CORREO_REMITENTE }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a03",
+      "name": "Parámetros",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Parámetros').first().json.base_url }}/auditoria/alertas/pendientes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "a04",
+      "name": "GET /alertas/pendientes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "eco-ingesta",
+          "name": "ECO · x-eco-ingesta-key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "alertas",
+        "options": {}
+      },
+      "id": "a05",
+      "name": "Una alerta por elemento",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        780,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Parámetros').first().json.remitente }}",
+        "toEmail": "={{ $('Parámetros').first().json.correo_operador }}",
+        "subject": "={{ 'ECO auditoría · alerta ' + $json.tipo + ' · ' + ($json.detalle.periodo || 'sin periodo') }}",
+        "emailFormat": "text",
+        "text": "={{ 'Tipo: ' + $json.tipo + '\\nCorrida: ' + ($json.corrida_id || '-') + '\\nPeriodo: ' + ($json.detalle.periodo || '-') + '\\nModo: ' + ($json.detalle.modo || '-') + '\\nDetalle: ' + JSON.stringify($json.detalle) + '\\n\\nQué hacer: ' + $json.accion_sugerida + '\\n\\nGuía: docs/auditoria/operacion.md' }}",
+        "options": {}
+      },
+      "id": "a06",
+      "name": "Enviar correo al operador",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1040,
+        100
+      ],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "smtp": {
+          "id": "eco-smtp",
+          "name": "ECO · SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Parámetros').first().json.base_url }}/auditoria/alertas/{{ $('Una alerta por elemento').item.json.id }}/atendida",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "a07",
+      "name": "POST /alertas/{id}/atendida",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1300,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "eco-ingesta",
+          "name": "ECO · x-eco-ingesta-key"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "a08",
+      "name": "El envío falló (la alerta sigue pendiente)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "Avisa al operador de las alertas pendientes (design §12, R14.5). Cada 15 minutos: GET /auditoria/alertas/pendientes, un correo por alerta y POST /auditoria/alertas/{id}/atendida solo si el correo salió. Si el SMTP falla, la alerta sigue pendiente y se reintenta en la siguiente vuelta. Credenciales: «ECO · x-eco-ingesta-key» y «ECO · SMTP». Variables: eco_base_url, eco_correo_operador, eco_correo_remitente (o ECO_BASE_URL, ECO_CORREO_OPERADOR, ECO_CORREO_REMITENTE).",
+        "height": 200,
+        "width": 760
+      },
+      "id": "a09",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -280
+      ]
+    }
+  ],
+  "connections": {
+    "Cada 15 minutos": {
+      "main": [
+        [
+          {
+            "node": "Parámetros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecución manual": {
+      "main": [
+        [
+          {
+            "node": "Parámetros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parámetros": {
+      "main": [
+        [
+          {
+            "node": "GET /alertas/pendientes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /alertas/pendientes": {
+      "main": [
+        [
+          {
+            "node": "Una alerta por elemento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Una alerta por elemento": {
+      "main": [
+        [
+          {
+            "node": "Enviar correo al operador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar correo al operador": {
+      "main": [
+        [
+          {
+            "node": "POST /alertas/{id}/atendida",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "El envío falló (la alerta sigue pendiente)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

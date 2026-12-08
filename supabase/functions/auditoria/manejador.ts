@@ -2,6 +2,7 @@
 // probarlo con objetos Request sin levantar un servidor. Toda ruta protegida exige `x-eco-ingesta-key`,
 // comparada en tiempo constante. Ninguna respuesta incluye secretos, prompts ni respuestas de modelos.
 import { CORS, error, igualesSeguro, json } from "../_shared/http.ts";
+import { alertasPendientes, marcarAtendida } from "./alertas.ts";
 import { cargarCatalogo, type Ejecutor, rpcPostgres } from "./bd.ts";
 import { llavesFaltantes, type ResultadoConfig } from "./config.ts";
 import { VERSION_METODOLOGIA } from "./estadistica.ts";
@@ -170,6 +171,15 @@ export function crearManejador(deps: DepsServidor): (req: Request) => Promise<Re
       m = ruta.match(/^\/creadores\/([^/]+)\/borrar$/);
       if (req.method === "POST" && m) {
         return json(await borrarDatosDeCreador(deps.sql, depsMotor, idValido(m[1])));
+      }
+
+      if (req.method === "GET" && ruta === "/alertas/pendientes") {
+        return json({ alertas: await alertasPendientes(deps.sql) });
+      }
+
+      m = ruta.match(/^\/alertas\/([^/]+)\/atendida$/);
+      if (req.method === "POST" && m) {
+        return json(await marcarAtendida(deps.sql, idValido(m[1])));
       }
 
       return error(404, "ruta_no_encontrada", `${req.method} ${ruta} no existe.`);

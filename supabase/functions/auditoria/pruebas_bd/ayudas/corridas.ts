@@ -41,7 +41,11 @@ export async function correrSimulada(
     ajustarMock?: (c: ConfigMock, modeloId: string) => ConfigMock;
   },
   cambiosConfig: Record<string, string> = {},
-  extra: { reintentos?: { dormir?: (ms: number) => Promise<void>; baseMs?: number } } = {},
+  extra: {
+    reintentos?: { dormir?: (ms: number) => Promise<void>; baseMs?: number };
+    /** Destino de los logs del motor; por defecto se descartan. */
+    salidaRegistro?: (linea: string) => void;
+  } = {},
 ): Promise<CorridaSimulada> {
   const config = configDePrueba({
     AUDITORIA_OBRAS_POR_TITULAR: "12",
@@ -54,7 +58,7 @@ export async function correrSimulada(
     sql,
     motor: {
       fabricaSembrador: base.fabricaSembrador,
-      salidaRegistro: () => {},
+      salidaRegistro: extra.salidaRegistro ?? (() => {}),
       reintentos: extra.reintentos,
       configMockDe: async (corridaId, modeloId) => {
         let c = await configMockDeCorrida(sql, corridaId, mock.probabilidad, 9);

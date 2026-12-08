@@ -4,7 +4,9 @@
 #   A. la corrida simulada llega a `terminada` solo con las llamadas del workflow;
 #   B. repetir el workflow sobre una corrida terminada no hace nada;
 #   C. ante 409 `lote_en_curso` espera 30 s y continua; con `max_minutos = 0` corta sin terminar;
-#   D. el workflow de siembra siembra las obras pendientes.
+#   D. el workflow de siembra siembra las obras pendientes;
+#   E. el workflow de alertas envia un correo por alerta pendiente al operador y la marca atendida; si el SMTP
+#      falla, la alerta sigue pendiente.
 # Requisitos: docker, deno 2, psql, python3, `supabase start`, `supabase db reset` y
 # `supabase functions serve --no-verify-jwt --env-file supabase/functions/.env` corriendo.
 # Uso, desde la raiz del repo:  bash supabase/functions/auditoria/herramientas/probar_n8n.sh
@@ -17,8 +19,11 @@ LLAVE="$(grep -E '^INGESTA_SECRET=' supabase/functions/.env | cut -d= -f2-)"
 BASE="${ECO_BASE_URL:-http://127.0.0.1:54321/functions/v1}"
 IMAGEN="${N8N_IMAGEN:-docker.n8n.io/n8nio/n8n:latest}"
 TMP="$(mktemp -d)"; chmod 777 "$TMP"; mkdir "$TMP/data"; chmod 777 "$TMP/data"
+PUERTO_SMTP="${PUERTO_SMTP:-2527}"
+CORREO_OPERADOR="operador@ejemplo-prueba.org"
 CONTENEDOR="eco_n8n_prueba_$$"
-limpiar() { docker rm -f "$CONTENEDOR" >/dev/null 2>&1 || true; rm -rf "$TMP"; }
+PID_SMTP=""
+limpiar() { [ -n "$PID_SMTP" ] && kill "$PID_SMTP" 2>/dev/null || true; docker rm -f "$CONTENEDOR" >/dev/null 2>&1 || true; rm -rf "$TMP"; }
 trap limpiar EXIT
 ok() { echo "   OK: $1"; }
 falla() { echo "   FALLA: $1"; exit 1; }
@@ -27,7 +32,8 @@ falla() { echo "   FALLA: $1"; exit 1; }
 # Puertos propios para no chocar con un n8n que ya este corriendo en la maquina.
 docker run -d --name "$CONTENEDOR" --network host -v "$TMP/data:/home/node/.n8n" -v "$TMP:/prueba" \
   -e N8N_ENCRYPTION_KEY=prueba -e N8N_PORT=5799 -e N8N_RUNNERS_ENABLED=false -e N8N_RUNNERS_BROKER_PORT=5689 \
-  -e N8N_BLOCK_ENV_ACCESS_IN_NODE=false -e ECO_BASE_URL="$BASE" "$IMAGEN" start >/dev/null
+  -e N8N_BLOCK_ENV_ACCESS_IN_NODE=false -e ECO_BASE_URL="$BASE" \
+  -e ECO_CORREO_OPERADOR="$CORREO_OPERADOR" -e ECO_CORREO_REMITENTE="eco@ejemplo-prueba.org" "$IMAGEN" start >/dev/null
 for _ in $(seq 1 60); do curl -s -o /dev/null -m 2 http://127.0.0.1:5799/healthz && break; sleep 2; done
 sleep 5
 n8n() { docker exec -e N8N_PORT=5798 -e N8N_RUNNERS_BROKER_PORT=5688 "$CONTENEDOR" n8n "$@"; }
@@ -55,7 +61,8 @@ sql() { psql "$DB" -tAc "$1"; }
 
 echo "== preparacion: credencial, modelo mock y un titular sintetico"
 cat > "$TMP/cred.json" <<JSON
-[{"id":"eco-ingesta","name":"ECO · x-eco-ingesta-key","type":"httpHeaderAuth","data":{"name":"x-eco-ingesta-key","value":"$LLAVE"}}]
+[{"id":"eco-ingesta","name":"ECO · x-eco-ingesta-key","type":"httpHeaderAuth","data":{"name":"x-eco-ingesta-key","value":"$LLAVE"}},
+ {"id":"eco-smtp","name":"ECO · SMTP","type":"smtp","data":{"host":"127.0.0.1","port":$PUERTO_SMTP,"user":"prueba","password":"prueba","secure":false,"disableStartTls":true,"hostName":""}}]
 JSON
 chmod 644 "$TMP/cred.json"
 n8n import:credentials --input=/prueba/cred.json 2>&1 | grep -q "Successfully imported" || falla "no se importo la credencial"
@@ -110,5 +117,22 @@ ejecutar wfD || { tail -20 "$TMP/salida_wfD.txt"; falla "el workflow de siembra 
 SEMBRADAS=$(sql "select count(*) from auditoria_canarios c join obras o on o.id=c.obra_id where o.creador_id='$CREADOR2' and c.sembrado and c.retirado_en is null")
 OBRAS=$(sql "select count(*) from obras where creador_id='$CREADOR2' and regla <> 'prohibido'")
 [ "$SEMBRADAS" = "$OBRAS" ] && [ "$OBRAS" -gt 0 ] && ok "$SEMBRADAS de $OBRAS obras sembradas" || falla "sembradas $SEMBRADAS de $OBRAS"
+
+echo "== E. alertas al operador"
+python3 supabase/functions/auditoria/herramientas/smtp_sumidero.py "$PUERTO_SMTP" "$TMP/correos" 1 & PID_SMTP=$!
+sleep 1
+sql "delete from auditoria_alertas where corrida_id is null" >/dev/null
+sql "insert into auditoria_alertas (corrida_id, tipo, clave, detalle) values (null, 'costo_alto', 'prueba_n8n_1', '{\"pct_alerta\": 80}'::jsonb), (null, 'corrida_parcial', 'prueba_n8n_2', '{\"errores\": 3}'::jsonb)" >/dev/null
+preparar n8n/auditoria/auditoria_alertas.json wfE - - -
+ejecutar wfE || { tail -20 "$TMP/salida_wfE.txt"; falla "el workflow de alertas termino con error"; }
+ATENDIDAS=$(sql "select count(*) from auditoria_alertas where clave like 'prueba_n8n_%' and atendida_en is not null")
+CORREOS=$(ls "$TMP/correos" 2>/dev/null | wc -l)
+[ "$ATENDIDAS" = "1" ] && [ "$CORREOS" = "1" ] && ok "el SMTP rechazo el primer envio: 1 alerta atendida, 1 correo, 1 sigue pendiente" || falla "atendidas=$ATENDIDAS correos=$CORREOS"
+ejecutar wfE || falla "la segunda vuelta termino con error"
+ATENDIDAS=$(sql "select count(*) from auditoria_alertas where clave like 'prueba_n8n_%' and atendida_en is not null")
+CORREOS=$(ls "$TMP/correos" | wc -l)
+[ "$ATENDIDAS" = "2" ] && [ "$CORREOS" = "2" ] && ok "la segunda vuelta envio la que faltaba" || falla "atendidas=$ATENDIDAS correos=$CORREOS"
+grep -q "X-Sumidero-Para: .*$CORREO_OPERADOR" "$TMP"/correos/mensaje_001.eml && ok "el correo va al operador" || falla "destinatario incorrecto"
+sql "delete from auditoria_alertas where clave like 'prueba_n8n_%'" >/dev/null
 
 echo "== n8n: OK"
