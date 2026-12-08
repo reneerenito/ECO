@@ -215,7 +215,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     `detector.test.ts` (casos de design §19).
   - Depende de: T0
 
-- [ ] **T7. Sembrador de canarios** [NUCLEO-DEMO] (R1.3–1.11)
+- [x] **T7. Sembrador de canarios** [NUCLEO-DEMO] (R1.3–1.11)
   - `A/sembrador.ts`: `SembradorFragmentos(db, embeber)` y `SembradorSimulado(db)`. Incluye reanudar
     una siembra a medias y retirar con verificación por hash.
   - `A/pruebas_bd/siembra.bd.test.ts` con **embedding inyectado** (determinista, 384 dims).
@@ -226,6 +226,18 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     - con contenido modificado da `contenido_modificado` sin escribir;
     - repetir una siembra a medias no duplica.
   - Depende de: T2, T6
+  - **Notas de cierre (2026-12-08):**
+    - La lógica atómica está en `M/20261210000450_auditoria_siembra.sql`, con funciones para preparar
+      y aplicar la siembra y el retiro, más la siembra simulada. `sembrador.ts` solo calcula el
+      embedding y llama a esas funciones con una `rpc` inyectada.
+    - `pruebas_bd/siembra.bd.test.ts` tiene 11 pruebas con embedding inyectado.
+    - Pruebas de P1 y P2: 22 pasan antes y 22 después.
+    - Comprobado en el stack local, con datos sintéticos: un fragmento sembrado se reindexa con
+      `/obras/reindexar`, `buscar_fragmentos` y `/consulta` lo devuelven con el canario en `contenido`,
+      y ninguna de las dos expone `canario` ni `canario_insertado_en`.
+    - `supabase functions serve` necesita `--no-verify-jwt`, como el despliegue de `/consulta`.
+    - En local, `/obras/reindexar?limite=50` agota el worker (`WorkerResourceExhausted`) y con
+      `limite=3` funciona. Va a `limites-conocidos.md` en T32.
 
 - [x] **T8. ClienteModelo y modelo mock** [NUCLEO-DEMO] (R3.2–3.3, R4.3)
   - `A/clientes/tipos.ts`: interfaz y `ErrorModelo`.

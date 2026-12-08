@@ -1,20 +1,66 @@
 # Cambios en otros módulos (Persona 4)
 
-Registro de todo cambio que el módulo de auditoría hace sobre archivos o tablas de P1 o P2. Cada cambio
-de archivo va en un commit aparte con el mensaje "p4: cambio en modulo ajeno".
+Este documento registra todo lo que el módulo de auditoría cambia en archivos o tablas de P1 o P2.
 
-## Línea base de pruebas (T0)
+* **Cambios de archivos** de otro módulo: van en un commit aparte con el mensaje
+  "p4: cambio en modulo ajeno".
+* **Escrituras de datos** en tablas de otro módulo: no cambian ningún archivo ajeno. Se hacen desde
+  funciones SQL propias (`auditoria_*`) y se registran aquí con su alcance exacto.
 
-Antes de cualquier cambio, en la rama `p4/auditoria`:
+## Línea base de pruebas de P1 y P2
 
-| Fecha | Comando | Resultado |
+Comando: `deno test supabase/functions/_shared/ supabase/functions/consulta/`
+
+| Fecha | Momento | Resultado |
 |---|---|---|
-| 2026-12-08 | `deno test supabase/functions/_shared/ supabase/functions/consulta/` (Deno 2.9.8) | 22 pasan, 0 fallan |
+| 2026-12-08 | T0, antes de cualquier cambio (Deno 2.9.8) | 22 pasan, 0 fallan |
+| 2026-12-08 | T7, antes de las escrituras en `fragmentos` y `obras` | 22 pasan, 0 fallan |
+| 2026-12-08 | T7, después | 22 pasan, 0 fallan |
 
-Cada cambio de la tabla siguiente se acompaña de una nueva ejecución de ese comando.
+## Escrituras de datos en tablas de P1
 
-## Cambios
+| Desde | Tabla y columnas | Qué escribe | Cuándo | Por qué | Cómo revertir |
+|---|---|---|---|---|---|
+| T7 · `auditoria_siembra_aplicar` | `fragmentos.contenido`, `fragmentos.embedding` (1 fragmento por obra) | Anexa `"\n\n" + texto del canario` al final del contenido y reemplaza el embedding por el del contenido nuevo. Si el embedding falla, lo deja en `null`. `fts` es columna generada y se recalcula sola. | Al sembrar una obra de un titular con la auditoría activa. | El canario debe viajar en la copia que sirve ECO (design §7.2) sin tocar el original ni `obras.hash_sha256`. | `auditoria_retiro_preparar` y `auditoria_retiro_aplicar`, o `SembradorFragmentos.retirar(obra_id)`: quitan el sufijo y verifican que el SHA-256 del contenido restaurado sea igual al guardado en `auditoria_canarios.hash_contenido_anterior`. |
+| T7 · `auditoria_siembra_aplicar` | `obras.canario`, `obras.canario_insertado_en` | El texto del canario y la fecha. Solo si `canario` estaba vacío o ya era ese mismo texto. | Al sembrar. | Columnas que `docs/contratos.md` asigna a P4. | Las mismas funciones de retiro las vuelven a `null`, solo si `obras.canario` sigue siendo ese texto. |
 
-| Fecha | Archivo o tabla | Dueño | Qué cambia | Por qué | Cómo revertir | Pruebas antes / después |
+### Garantías
+
+Las garantías están verificadas en `supabase/functions/auditoria/pruebas_bd/siembra.bd.test.ts`.
+
+* No se escribe ninguna otra columna de `obras` ni de `fragmentos`. El trigger de P1
+  `obras_actualizado` actualiza `obras.actualizado_en` cuando se escribe `canario`, y ese efecto es
+  de P1, no de este módulo.
+* **No cambian:**
+  * `obras.hash_sha256`, `obras.sellado_en` y `obras.storage_path`;
+  * el original en Storage;
+  * los demás fragmentos de la obra.
+* **Control optimista:** el contenido solo se escribe si su SHA-256 todavía es el registrado al
+  preparar la siembra. Si P1 (o cualquiera) cambió el fragmento, no se escribe nada y el resultado
+  es `contenido_modificado`.
+* **Atomicidad:** cada siembra y cada retiro se ejecutan en una transacción con la obra o el canario
+  bloqueados. Una siembra a medias se completa en la siguiente llamada, sin duplicar el sufijo.
+* **Permisos:** solo `service_role` ejecuta las funciones de siembra y retiro.
+* **Siembra simulada:** `auditoria_siembra_simulada` no escribe en `fragmentos` ni en `obras`.
+
+### Compatibilidad comprobada con `/obras`, `/obras/reindexar`, `buscar_fragmentos` y `/consulta`
+
+El 2026-12-08, en el stack local con `supabase functions serve --no-verify-jwt`, se usaron datos
+sintéticos que se borraron al terminar:
+
+1. Se sembró una obra `libre` de 3 fragmentos con el embedding fallando a propósito. El fragmento
+   mediano quedó con el canario y `embedding = null`.
+2. `POST /obras/reindexar` (P1) recalculó el embedding del fragmento sembrado: quedaron 0 de 3 sin
+   embedding. Detalle: con `limite=50` el worker local falló con `WorkerResourceExhausted`; con
+   `limite=3` funcionó.
+3. `buscar_fragmentos` (P1, como `service_role`) devolvió el fragmento con el canario al final del
+   `contenido`. Sus 11 columnas de salida no incluyen `canario` ni `canario_insertado_en`.
+4. `POST /consulta` (P2, con una API key sintética) respondió 200. Entregó el contenido con el
+   texto del canario, y su JSON no tiene ninguna clave `canario` ni `canario_insertado_en`.
+5. `obras.canario` siguió registrado en la base, y solo ahí.
+
+## Cambios de archivos de otros módulos
+
+| Fecha | Archivo | Dueño | Qué cambia | Por qué | Cómo revertir | Pruebas antes / después |
 |---|---|---|---|---|---|---|
-| — | — | — | Sin cambios todavía | — | — | — |
+| — | — | — | Sin cambios de archivos todavía | — | — | — |

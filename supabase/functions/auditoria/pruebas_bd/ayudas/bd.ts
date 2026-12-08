@@ -150,3 +150,69 @@ export async function codigoDeError(fn: () => Promise<unknown>): Promise<string 
     return (e as { code?: string }).code ?? "sin_codigo";
   }
 }
+
+/** LlamarRpc sobre postgres: select * from public.<funcion>(arg => $1, ...). Solo para pruebas. */
+export function rpcPostgres(sql: Sql) {
+  return async (funcion: string, argumentos: Record<string, unknown>): Promise<Record<string, unknown>[]> => {
+    if (!/^auditoria_[a-z_]+$/.test(funcion)) throw new Error(`funcion no permitida: ${funcion}`);
+    const nombres = Object.keys(argumentos);
+    const partes: string[] = [];
+    const valores: unknown[] = [];
+    for (let i = 0; i < nombres.length; i++) {
+      if (!/^p_[a-z_]+$/.test(nombres[i])) throw new Error(`argumento no permitido: ${nombres[i]}`);
+      partes.push(`${nombres[i]} => $${i + 1}`);
+      const valor = argumentos[nombres[i]];
+      valores.push(valor === undefined ? null : valor);
+    }
+    // deno-lint-ignore no-explicit-any
+    const filas = await sql.unsafe(`select * from public.${funcion}(${partes.join(", ")})`, valores as any[]);
+    const salida: Record<string, unknown>[] = [];
+    for (const fila of filas) salida.push({ ...fila });
+    return salida;
+  };
+}
+
+/** Embedding determinista de 384 dimensiones a partir del SHA-256 del texto (normalizado). */
+export async function embeddingDePrueba(texto: string): Promise<number[]> {
+  const semilla = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto)));
+  const vector: number[] = [];
+  let suma = 0;
+  for (let i = 0; i < 384; i++) {
+    const v = (semilla[i % 32] ^ (i * 31 & 255)) / 255 - 0.5;
+    vector.push(v);
+    suma += v * v;
+  }
+  const norma = Math.sqrt(suma);
+  for (let i = 0; i < vector.length; i++) vector[i] = vector[i] / norma;
+  return vector;
+}
+
+export interface ObraConFragmentos {
+  obraId: string;
+  fragmentos: { id: number; orden: number; contenido: string }[];
+}
+
+/** Crea una obra de texto con n fragmentos (sin embedding) para el titular dado. */
+export async function crearObraConFragmentos(
+  sql: Sql,
+  creadorId: string,
+  n: number,
+  opciones: { tipo?: string; estado?: string; regla?: string } = {},
+): Promise<ObraConFragmentos> {
+  const regla = opciones.regla ?? "libre";
+  const [obra] = await sql`
+    insert into obras (creador_id, titulo, tipo, hash_sha256, regla, precio_por_consulta, estado, num_fragmentos)
+    values (${creadorId}, ${"obra con fragmentos " + hexAleatorio(4)}, ${
+    opciones.tipo ?? "texto"
+  }, ${hexAleatorio()},
+            ${regla}, ${regla === "de_pago" ? 0.02 : 0}, ${opciones.estado ?? "lista"}, ${n})
+    returning id`;
+  const fragmentos: { id: number; orden: number; contenido: string }[] = [];
+  for (let i = 1; i <= n; i++) {
+    const contenido = `Parrafo ${i} de prueba ${hexAleatorio(6)}. Texto con acentos: canción, año, pingüino.`;
+    const [f] = await sql`
+      insert into fragmentos (obra_id, orden, contenido) values (${obra.id}, ${i}, ${contenido}) returning id`;
+    fragmentos.push({ id: Number(f.id), orden: i, contenido });
+  }
+  return { obraId: obra.id, fragmentos };
+}

@@ -136,6 +136,7 @@ con nota de **Reversión** en el encabezado:
 | `20261210000200_auditoria_funciones.sql` | Funciones SQL y triggers. |
 | `20261210000700_auditoria_vistas.sql` | `auditoria_metricas`. Número 0700 y no 0300: una migración nueva no puede tener número menor que otra ya aplicada (`supabase db push` la rechaza). |
 | `20261210000400_auditoria_plantillas_datos.sql` | Plantillas `es` y `en`. |
+| `20261210000450_auditoria_siembra.sql` | Siembra y retiro de canarios (§7.2). |
 | `20261210000500_auditoria_cron.sql` | Purga diaria con pg_cron, si existe la extensión. |
 | `20261210000600_auditoria_alta_creador.sql` | Corrección de `alta_creador` (§16). |
 
@@ -525,46 +526,65 @@ ejemplo es:    Referencia de catálogo ECO de «{titulo}»: 7K3M-Q9XD-2HPA-V4TN
 
 ```ts
 type FuncionEmbedding = (texto: string) => Promise<number[]>;
+type LlamarRpc = (funcion: string, argumentos: Record<string, unknown>) => Promise<Record<string, unknown>[]>;
+interface DatosCanario { textoCanario: string; secreto: string; entropiaBits: number; idioma: string }
 interface SembradorCanario {
-  sembrar(obra: ObraElegible, texto: string): Promise<ResultadoSiembra>;
-  retirar(canario: CanarioSembrado): Promise<ResultadoRetiro>;
+  sembrar(obraId: string, datos: DatosCanario): Promise<ResultadoSiembra>;  // sembrado | existente | omitida | contenido_modificado
+  retirar(obraId: string): Promise<ResultadoRetiro>;                        // retirado | sin_canario | contenido_modificado
 }
-// SembradorFragmentos(db, embeber: FuncionEmbedding)  -- en producción, embeber de _shared/embeddings.ts
-// SembradorSimulado(db)                                -- no escribe en fragmentos ni en obras
+// SembradorFragmentos(rpc, embeber)  -- producción: rpcSupabase(cliente service_role) y embeber de _shared/embeddings.ts
+// SembradorSimulado(rpc)             -- no escribe en fragmentos ni en obras
 ```
 
-`SembradorFragmentos` recibe la función de embedding por constructor. Las pruebas con base de datos
-inyectan una función determinista de 384 dimensiones; la prueba de humo (§19) usa la real dentro del
-Edge Runtime.
+`sembrador.ts` no escribe en tablas directamente. Toda la lógica atómica está en funciones SQL de
+`20261210000450_auditoria_siembra.sql`, y el TS solo calcula el embedding, que necesita Edge Runtime. El
+mismo código sirve con `supabase-js` (`rpcSupabase`) y en las pruebas (`rpcPostgres` sobre `postgres`,
+con un embedding determinista de 384 dimensiones). La prueba de humo con gte-small real es T16. Quien
+llama arma `DatosCanario` con `canarios.ts` (`generarSecreto`, `textoCanario`) y la plantilla
+`canario.anclaje`.
 
-`sembrar`:
+`sembrar(obraId, datos)`:
 
-1. Fragmento: el más servido de la obra en `consultas.fragmento_id`; si no hay, el de `orden` mediano.
-   Nunca uno que ya contenga un canario.
-2. `hash_contenido_anterior = sha256(contenido)`.
-3. Insertar en `auditoria_canarios` con `siembra = 'servido'`, `sembrado = false`.
-4. `sufijo = "\n\n" + texto_canario`; `nuevo = contenido + sufijo`; `vector = embeber(nuevo)`.
-5. `update fragmentos set contenido = nuevo, embedding = vector where id = :id and contenido = :anterior`.
-   Si `embeber` falla, `embedding = null` (queda para `/obras/reindexar`).
-6. `update obras set canario = texto_canario, canario_insertado_en = now() where id = :obra and canario is null`.
-7. `sembrado = true, sembrado_en = now()`.
+1. `auditoria_siembra_preparar` bloquea la obra y decide:
+   * `existente`: la obra ya tiene un canario activo sembrado. Se devuelve ese, sin crear otro.
+   * `pendiente`: un intento anterior quedó a medias. Se devuelve para completarlo con **su** canario.
+   * `omitida` con motivo: `obra_inexistente`, `obra_no_texto`, `obra_no_lista`, `sin_fragmentos` o
+     `canario_ajeno` (`obras.canario` escrito fuera de este módulo, que no se pisa).
+   * `nuevo`: elige el fragmento (el más servido en `consultas.fragmento_id`; si no hay, el de `orden`
+     mediano, posición `ceil(n/2)`) y registra el canario con `sembrado = false`,
+     `sufijo_anexado = "\n\n" + texto` y `hash_contenido_anterior = sha256(contenido)`.
 
-Si el proceso muere entre 3 y 7, el siguiente lote ve `sembrado = false`, comprueba si el fragmento ya
-termina en `sufijo` y completa lo que falte.
+   Un canario **simulado** activo de la obra se retira aquí, sin tocar fragmentos, para dejar paso al
+   servido.
+2. El TS arma `nuevo = contenido + sufijo` (o usa el contenido actual si ya termina en el sufijo) y
+   calcula `embeber(nuevo)`. Si falla, o si no da 384 dimensiones, el vector va `null` y queda pendiente
+   para `/obras/reindexar` (`embeddingPendiente = true`).
+3. `auditoria_siembra_aplicar` bloquea el canario y el fragmento:
+   * si el fragmento ya es `anterior + sufijo` (intento a medias), completa sin reescribir el contenido;
+   * si su SHA-256 sigue siendo `hash_contenido_anterior`, verifica que `nuevo = anterior + sufijo` y
+     escribe `contenido` y `embedding`;
+   * en otro caso responde `contenido_modificado` y no escribe nada (control optimista);
+   * escribe `obras.canario` y `canario_insertado_en` (solo si `canario` está vacío o ya es ese texto) y
+     marca el canario con `sembrado = true`.
 
-`retirar`:
+`retirar(obraId)`:
 
-1. Si el fragmento no termina en `sufijo_anexado` → `contenido_modificado`, sin tocar nada.
-2. `restaurado = contenido sin el sufijo`; si `sha256(restaurado) ≠ hash_contenido_anterior` → mismo error.
-3. `update fragmentos set contenido = restaurado, embedding = embeber(restaurado) where id = :id and contenido = :actual`.
-4. `update obras set canario = null, canario_insertado_en = null where id = :obra and canario = :texto`.
-5. `retirado_en = now()`.
+1. `auditoria_retiro_preparar`: si el fragmento no termina en `sufijo_anexado`, o si el SHA-256 del
+   contenido sin el sufijo no es `hash_contenido_anterior`, responde `contenido_modificado` y no se toca
+   nada. Un canario simulado, uno publicado o uno cuyo fragmento se borró no tienen contenido que
+   restaurar (`sin_fragmento`).
+2. El TS calcula `embeber(restaurado)` (`null` si falla).
+3. `auditoria_retiro_aplicar` vuelve a verificar, con el fragmento bloqueado, que el contenido sea
+   `restaurado + sufijo`. Escribe el contenido restaurado y su embedding, pone `obras.canario` y
+   `canario_insertado_en` en `null` (solo si `canario` sigue siendo ese texto) y marca `retirado_en`.
 
-Son escrituras de datos en tablas de P1, sin cambiar sus archivos; se registran en
-`cambios-en-otros-modulos.md`.
+Son escrituras de datos en tablas de P1, sin cambiar sus archivos. Están registradas en
+`cambios-en-otros-modulos.md`, junto con la comprobación de que `/obras/reindexar`,
+`buscar_fragmentos` y `/consulta` siguen funcionando con un fragmento sembrado.
 
-`SembradorSimulado` inserta con `siembra = 'simulada'`, `sembrado = true`. Solo en corridas `simulado`.
-En `planear` de una corrida `real` solo entran canarios `servido` y `sembrado = true`.
+`SembradorSimulado` registra el canario con `siembra = 'simulada'`, `sembrado = true` y
+`fragmento_id = null`. Solo se usa en corridas `simulado`. En `planear` de una corrida `real` solo
+entran canarios `servido` y `sembrado = true`.
 
 ### 7.3 Modo `publicado` [EXTENSION]
 
