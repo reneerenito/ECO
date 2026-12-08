@@ -23,7 +23,7 @@ Al cerrar cada tarea, se actualiza esta tabla.
 | Tabla `auditoria_resultados` (lectura directa con la sesión del titular) | **implementado** (vacía hasta la primera corrida `real` publicada) | T1 | Panel, con JWT |
 | `GET /functions/v1/informe/v1/{creador}` | **implementado** | T11 | Panel, con JWT o desde su servidor |
 | `GET /functions/v1/informe/{creador}` (alias temporal) | **implementado** | T11 | Igual que la anterior |
-| `POST /functions/v1/auditoria/creadores/{id}/borrar` | planeado | T23 | Operador |
+| `POST /functions/v1/auditoria/creadores/{id}/borrar` | **implementado** | T23 | Operador |
 | `GET /functions/v1/auditoria/baja?t=...` (enlace de baja del correo) | planeado | T22 | Titular, desde el correo |
 | `GET /functions/v1/auditoria/canarios/nota/{obra}` (modo `publicado`) | planeado | T34 (extensión) | Panel, con JWT |
 
@@ -125,9 +125,9 @@ supabase.from("obras").select(
 
 | Caso | Quién lo dispara | Qué pasa con los datos de auditoría |
 |---|---|---|
-| El titular desactiva la auditoría | El titular, desde el panel (§4) | Deja de auditarse desde el siguiente lote y se retiran sus canarios (retiro planeado, T23). Sus resultados publicados se conservan. |
+| El titular desactiva la auditoría | El titular, desde el panel (§4) | Deja de auditarse desde el siguiente lote y la siguiente siembra retira sus canarios (implementado, T23). Sus resultados publicados se conservan. |
 | El titular se da de baja del correo | El titular, con el enlace del correo | `correo_activo = false` (planeado, T22). |
-| Borrar los datos de auditoría sin borrar al titular | **El operador**, con `POST /functions/v1/auditoria/creadores/{id}/borrar` y `x-eco-ingesta-key` (**planeado**, T23) | Retira sus canarios de la copia servida y borra sus preferencias, resultados, sondeos y envíos. |
+| Borrar los datos de auditoría sin borrar al titular | **El operador**, con `POST /functions/v1/auditoria/creadores/{id}/borrar` y `x-eco-ingesta-key` (**implementado**, T23). Si el titular tiene pruebas en una corrida en curso responde 409 `corrida_en_curso` y no borra nada; se repite cuando termine | Retira sus canarios de la copia servida y borra sus preferencias, resultados, sondeos y envíos. |
 | Se borra la fila de `creadores` (o de una obra) | Quien administre las cuentas | Todas las tablas `auditoria_*` con `creador_id` u `obra_id` se borran en cascada (`ON DELETE CASCADE`). |
 
 El panel del titular no llama al endpoint de borrado. Si el panel ofrece "eliminar mi cuenta", el

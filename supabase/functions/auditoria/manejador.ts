@@ -167,6 +167,11 @@ export function crearManejador(deps: DepsServidor): (req: Request) => Promise<Re
         return json({ estado: resultado.estado, embedding_pendiente: resultado.embeddingPendiente });
       }
 
+      m = ruta.match(/^\/creadores\/([^/]+)\/borrar$/);
+      if (req.method === "POST" && m) {
+        return json(await borrarDatosDeCreador(deps.sql, depsMotor, idValido(m[1])));
+      }
+
       return error(404, "ruta_no_encontrada", `${req.method} ${ruta} no existe.`);
     } catch (e) {
       if (e instanceof ErrorCorrida) return error(e.status, e.codigo, e.message);
@@ -291,4 +296,55 @@ async function salud(req: Request, deps: DepsServidor): Promise<Response> {
     },
     proveedores,
   }, status);
+}
+
+/**
+ * `POST /auditoria/creadores/{id}/borrar` (R15.7): borra los datos de auditoria del titular y retira sus canarios
+ * de la copia servida. Idempotente. Si el titular tiene pruebas en una corrida en curso responde 409
+ * `corrida_en_curso` sin borrar nada.
+ */
+async function borrarDatosDeCreador(
+  sql: Ejecutor,
+  depsMotor: DepsMotor,
+  creadorId: string,
+): Promise<Record<string, unknown>> {
+  const [r] = await sql`select * from auditoria_borrar_datos_de_creador(${creadorId}::uuid)`;
+  if (r.estado === "creador_inexistente") {
+    throw new ErrorCorrida(404, "creador_no_encontrado", "El titular no existe.");
+  }
+  if (r.estado === "corrida_en_curso") {
+    throw new ErrorCorrida(
+      409,
+      "corrida_en_curso",
+      "El titular tiene pruebas en una corrida en curso; espera a que termine o cancelala y repite.",
+    );
+  }
+  const canarios = await sql`
+    select obra_id, siembra from auditoria_canarios
+     where creador_id = ${creadorId}::uuid and tipo = 'real' and retirado_en is null and obra_id is not null
+     order by id`;
+  let retirados = 0;
+  const noRetirados: string[] = [];
+  for (const c of canarios) {
+    const modo: ModoCorrida = c.siembra === "simulada" ? "simulado" : "real";
+    const resultado = await depsMotor.fabricaSembrador(rpcPostgres(sql), modo).retirar(c.obra_id as string);
+    if (resultado.estado === "retirado" || resultado.estado === "sin_canario") retirados++;
+    else noRetirados.push(c.obra_id as string);
+  }
+  const [b] = await sql`select * from auditoria_borrar_canarios_retirados(${creadorId}::uuid)`;
+  registrar("info", "datos_de_creador_borrados", { creador_id: creadorId, conteo: Number(r.resultados) });
+  return {
+    estado: noRetirados.length === 0 ? "borrado" : "borrado_con_pendientes",
+    borrados: {
+      preferencias: Number(r.preferencias),
+      resultados: Number(r.resultados),
+      sondeos: Number(r.sondeos),
+      envios: Number(r.envios),
+      auditorias: Number(r.auditorias),
+      canarios: Number(b.borrados),
+    },
+    canarios_retirados: retirados,
+    // obras cuyo fragmento cambio despues de sembrar: el canario no se pudo quitar y queda para revision manual
+    obras_con_canario_no_retirado: noRetirados,
+  };
 }

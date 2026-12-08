@@ -294,7 +294,7 @@ En el upsert, el objeto solo puede incluir las columnas de §8.1 que el titular 
 * Al **activar**, las obras elegibles reciben su canario en la siguiente siembra (cada 6 horas) y
   entran en la siguiente corrida mensual.
 * Al **desactivar**, a partir del siguiente lote no se envía ningún sondeo sobre sus obras, y la
-  siguiente siembra retira los canarios ya sembrados. El retiro está **planeado** (tarea T23).
+  siguiente siembra retira los canarios ya sembrados (implementado, tarea T23).
 * El informe de un titular con la auditoría inactiva responde 200 con `auditoria_activa: false` (§5).
 
 ## 9. Lo que el informe nunca incluye

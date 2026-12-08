@@ -656,7 +656,7 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     Además, `GET /auditoria/baja` figura como `implementado` en `D/contexto-para-p3.md`.
   - Depende de: T11, T21
 
-- [ ] **T23. Consentimiento, retiro y borrado** [NUCLEO-LANZAMIENTO] (R15.4, R15.6–15.7)
+- [x] **T23. Consentimiento, retiro y borrado** [NUCLEO-LANZAMIENTO] (R15.4, R15.6–15.7)
   - Retiro de canarios al desactivar la auditoría, `POST /creadores/{id}/borrar` y
     `auditoria_borrar_datos_de_creador`.
   - **Terminado:** las pruebas comprueban que:
@@ -666,6 +666,20 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     Además, `POST /auditoria/creadores/{id}/borrar` figura como `implementado` en
     `D/contexto-para-p3.md`.
   - Depende de: T7, T10d
+  - **Notas de cierre (2026-12-09):** `consentimiento_borrado.bd.test.ts` tiene 5 pruebas:
+    - desactivar a mitad de corrida: los sondeos que faltaban quedan `omitido` (`sin_consentimiento`) y el cliente no
+      recibe ninguna llamada por esas obras;
+    - la siguiente `POST /canarios/sembrar` retira los 2 canarios, los fragmentos quedan idénticos a los originales,
+      `obras.canario` en null, y una corrida nueva no planea nada para ese titular;
+    - `POST /auditoria/creadores/{id}/borrar` sobre una corrida `real` publicada: retira y borra los 2 canarios, borra
+      preferencias, resultados, sondeos, envíos y las filas de `auditorias` publicadas para él; deja cero filas suyas,
+      restaura los fragmentos y conserva los controles de la corrida; repetirlo responde 200; 404 y 400 según el id;
+    - con una corrida en curso responde 409 `corrida_en_curso` y no borra nada (decisión conservadora: quitar
+      pruebas de una familia preregistrada rompería Holm);
+    - borrar al titular en `creadores` deja cero filas suyas en `auditoria_*` (cascada) y en `auditorias`.
+    - Migración nueva `M/20261210000900_auditoria_borrado.sql` con `auditoria_borrar_datos_de_creador` y
+      `auditoria_borrar_canarios_retirados` (solo `service_role`). El borrado de filas de `auditorias` (P1) quedó
+      registrado en `D/cambios-en-otros-modulos.md`; `contexto-para-p3.md` marca el endpoint como implementado.
 
 - [ ] **T24. Retención** [NUCLEO-LANZAMIENTO] (R7.8)
   - `auditoria_purgar_retencion` y `M/20261210000500_auditoria_cron.sql` (solo si existe `pg_cron`).
