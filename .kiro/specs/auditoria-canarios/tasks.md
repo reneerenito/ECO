@@ -469,12 +469,23 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
       ve resultados ni preferencias; `authenticated` no ejecuta las funciones `auditoria_*` por RPC.
     - `auditoria_metricas` no existe todavía (T21): hoy responde 404, que cuenta como "no se puede leer".
 
-- [ ] **T14. Workflows n8n de corrida y siembra** [NUCLEO-DEMO] (R10.4)
+- [x] **T14. Workflows n8n de corrida y siembra** [NUCLEO-DEMO] (R10.4)
   - `N/auditoria_corrida.json` y `N/auditoria_siembra.json` según design §12, sin URL ni llaves en el
     JSON. El modo de la corrida es un parámetro del workflow (`real` por defecto).
   - **Terminado:** los workflows se importan en n8n y, contra `functions serve` local, el de corrida
     lleva una corrida simulada a `terminada`.
   - Depende de: T10d
+  - **Notas de cierre (2026-12-09):**
+    - Verificado con n8n 3.4.5 en Docker y `functions serve` local mediante `A/herramientas/probar_n8n.sh`: los dos
+      workflows se importan (`n8n import:workflow`) y se ejecutan con `n8n execute`. Resultados: corrida `simulado`
+      2026-09 hasta `terminada/completada` sin filas en `auditorias`; repetir el workflow no cambia costo ni sondeos
+      (`0.000094/11`); con el arriendo ocupado espera 30 s ante el 409 y termina (42 s); con `max_minutos = 0` corta sin
+      avanzar; el de siembra sembró 4 de 4 obras.
+    - Ni URL ni llaves en el JSON: credencial «ECO · x-eco-ingesta-key» y `$vars.eco_base_url || $env.ECO_BASE_URL`
+      (las variables de n8n requieren licencia; el respaldo por entorno es para instalaciones sin ella).
+    - n8n necesita arrancar una vez (`n8n start`) para crear sus llaves de cifrado antes de importar credenciales por
+      CLI; el script lo hace dentro del contenedor.
+    - `saveDataSuccessExecution: none` en ambos para no guardar respuestas.
 
 - [x] **T15. Pruebas de informe y punta a punta** [NUCLEO-DEMO] (R8, R21.4, R21.6)
   - `A/pruebas_bd/informe.bd.test.ts`:

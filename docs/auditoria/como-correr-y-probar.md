@@ -76,7 +76,18 @@ Para usar otro periodo: `ECO_DEMO_PERIODO=2026-10 bash …`. Para ver `sin_halla
 Dos obras con el mismo título ya no se confunden: el anclaje del canario lleva un código de 8 caracteres del UUID de la
 obra. Aun así conviene `supabase db reset` entre demos para partir de una base limpia.
 
-## 5. Herramientas
+## 5. Workflows de n8n
+
+```bash
+bash supabase/functions/auditoria/herramientas/probar_n8n.sh   # ~2,5 min; necesita docker
+```
+
+Levanta n8n en Docker (`docker.n8n.io/n8nio/n8n`, puertos 5799, 5798, 5688 y 5689), importa la credencial y los
+workflows de `n8n/auditoria/` y los ejecuta con `n8n execute` contra `functions serve`. Comprueba: corrida simulada hasta
+`terminada`; repetir no cambia costo ni sondeos; ante 409 espera 30 s y sigue; con `max_minutos = 0` corta sin avanzar; el
+workflow de siembra siembra las obras pendientes. Deja datos sintéticos: `supabase db reset` después.
+
+## 6. Herramientas
 
 | Archivo | Para qué |
 |---|---|
@@ -84,3 +95,4 @@ obra. Aun así conviene `supabase db reset` entre demos para partir de una base 
 | `auditoria/herramientas/seed_desarrollo.sql` | Activa el modelo mock; solo desarrollo |
 | `auditoria/herramientas/demo.ts` | Corrida simulada completa; se niega a correr con `ECO_ENTORNO=produccion` |
 | `auditoria/herramientas/hito_demo.sh` | El guion de arriba |
+| `auditoria/herramientas/probar_n8n.sh` | Prueba de los workflows de n8n (§5) |
