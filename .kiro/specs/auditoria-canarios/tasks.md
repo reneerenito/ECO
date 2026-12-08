@@ -71,12 +71,17 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     - `supabase start` completo falló por memoria (5.7 GB). Funciona con
       `supabase start -x studio,imgproxy,vector,logflare,realtime,mailpit,postgres-meta,supavisor`.
 
-- [ ] **T1. Migración de tablas y RLS** [NUCLEO-DEMO] (R7, R6, R11, R12)
+- [x] **T1. Migración de tablas y RLS** [NUCLEO-DEMO] (R7, R6, R11, R12)
   - `M/20261210000100_auditoria_tablas.sql` según design §5.1 y §5.2, con `visible_titular`, nota de
     reversión y guardas de idempotencia.
   - **Terminado:** `supabase db reset` aplica la migración y reaplicar el archivo con `psql` no falla.
     `\dp` muestra RLS activa en las 9 tablas y ningún privilegio para `anon`.
   - Depende de: T0
+  - **Notas de cierre (2026-12-08):**
+    - El `psql` 14 del sistema no ejecuta `\dp` contra el servidor 17. Se usa
+      `docker exec supabase_db_eco psql -U postgres`, y CI (T31) debe usar un cliente 17.
+    - Se agregaron checks que el diseño no listaba: canario real con titular, control con corrida,
+      sondeo de obra con obra y titular, y `k_detecciones <= n_sondeos`.
 
 - [ ] **T1b. Contrato de `/informe` y contexto para P3, primera versión** [NUCLEO-DEMO] (R8, R20.2)
   - Reescribir `D/informe-contrato.md` y crear `D/contexto-para-p3.md`. Ambos deben ser autocontenidos,
