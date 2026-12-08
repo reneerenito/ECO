@@ -1,0 +1,32 @@
+{
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2",
+    "@std/assert": "jsr:@std/assert@1",
+    "@std/yaml": "jsr:@std/yaml@1"
+  },
+  "fmt": {
+    "lineWidth": 110,
+    "indentWidth": 2,
+    "semiColons": true,
+    "singleQuote": false,
+    "include": ["./"],
+    "exclude": ["pruebas/referencias.json"]
+  },
+  "lint": {
+    "include": ["./"],
+    "rules": {
+      "tags": ["recommended"]
+    }
+  },
+  "test": {
+    "include": ["./"]
+  },
+  "tasks": {
+    "fmt": "deno fmt",
+    "fmt:revisar": "deno fmt --check",
+    "lint": "deno lint",
+    "test": "deno test --allow-env --allow-read --allow-net",
+    "test:unitarias": "deno test --allow-env --allow-read pruebas/",
+    "referencias": "python3 pruebas/generar_referencias.py > pruebas/referencias.json"
+  }
+}

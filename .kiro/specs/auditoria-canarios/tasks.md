@@ -1,0 +1,569 @@
+# Tareas · Auditoría y canarios (Persona 4)
+
+Rama `p4/auditoria`. Cada tarea se cierra solo si cumple su criterio de terminado y `deno test` pasa
+(módulo completo, y las pruebas de P1 y P2 si la tarea toca algo suyo). Una tarea que cambia archivos de
+otro módulo va en commit aparte "p4: cambio en modulo ajeno" y se registra en
+`docs/auditoria/cambios-en-otros-modulos.md`.
+
+Rutas abreviadas: `A/` = `supabase/functions/auditoria/`, `I/` = `supabase/functions/informe/`,
+`M/` = `supabase/migrations/`, `D/` = `docs/auditoria/`, `N/` = `n8n/auditoria/`.
+
+Los identificadores de tarea son estables. El orden de ejecución es el orden en que aparecen en este
+archivo.
+
+## Conteo
+
+| Etiqueta | Tareas |
+|---|---|
+| NUCLEO-DEMO | **20** (T0, T1, T1b, T2–T9, T10a–T10d, T11–T15), cerradas por el HITO DEMO |
+| NUCLEO-LANZAMIENTO | 17 (T16–T32) |
+| EXTENSION | 3 (T33–T35) |
+| FUTURO | solo documentado (T36) |
+| Verificación de lanzamiento | T37 |
+
+**Si el hito de demo se ve apretado**, estas partes se pueden mover a NUCLEO-LANZAMIENTO sin romper el
+punta a punta con el mock:
+
+1. T14 (workflows n8n de corrida y siembra): la demo se maneja con `herramientas/demo.ts`, que llama a
+   `avanzar` en bucle.
+2. Plantillas `en` de T3: la demo corre con `es`; R17.2 se cumple en lanzamiento.
+3. Estrategia por consultas de T9: queda solo la rotación determinista (la interfaz no cambia).
+4. Alias `/informe/{creador}` y cabeceras `Deprecation` de T11.
+5. Troceado de `holm_ajustar` en T10c: en la demo, una sola llamada con el rango completo (la función
+   SQL ya lo admite); el troceado se prueba en T28.
+
+No se mueven: migraciones y RLS, contrato para P3, preregistro, estadística exacta y Holm, canarios y
+detector, mock, `ejecutar` con reservas y presupuesto, `/informe` con autorización y paginación, y las
+pruebas de RLS y punta a punta.
+
+## Regla sobre el mock y el modo `real` (R4.3)
+
+La fábrica de clientes (T8) rechaza el adaptador `mock` en corridas `real`, en todos los entornos.
+Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores externos hay dos vías:
+
+* **Corrida real preparada en la base de datos:** la prueba inserta directamente una corrida
+  `modo = 'real'` con sus pruebas y sondeos ya evaluados, y la deja en la fase que quiere probar
+  (por ejemplo `publicar`). No se llama a ningún modelo.
+* **Cliente de prueba inyectado:** `crearMotor({ clientePrueba })` acepta un `ClienteModelo` inyectado
+  solo si `ECO_ENTORNO = pruebas`; en cualquier otro entorno lanza error. Ese cliente no es el
+  adaptador `mock` ni tiene fila en `auditoria_modelos`, y su uso queda registrado en el log de la
+  corrida.
+
+---
+
+## Bloque NUCLEO-DEMO
+
+- [x] **T0. Entorno y línea base** [NUCLEO-DEMO]
+  - Instalar Deno 2 y Supabase CLI local. Preparar un entorno Python con `scipy` y `statsmodels` (hoy
+    falta `statsmodels`), solo para generar referencias.
+  - `A/deno.json` con `fmt`, `lint`, `test` y el mapa de importaciones del módulo.
+  - `A/entorno.ejemplo.env` (no `.env.example`: el `.gitignore` del repo ignora `.env.*`) con los nombres de design §4 y valores falsos.
+  - Borrar `D/solicitudes/`. Son borradores sin versionar de solicitudes a P1 y P2, y el alcance ya no
+    usa solicitudes.
+  - Correr las pruebas existentes de P1 y P2 y anotar el resultado como línea base en
+    `D/cambios-en-otros-modulos.md`.
+  - **Terminado:** `deno --version` y `supabase db reset` corren sin errores. Las pruebas existentes
+    pasan, o sus fallas previas quedan anotadas.
+  - Depende de: —
+  - **Notas de cierre (2026-12-08):**
+    - Deno 2.9.8 quedó en `~/.deno/bin` y Supabase CLI 3.5.0 en `~/.local/bin`.
+    - El entorno Python está en `~/.cache/eco-auditoria-venv`, fuera del repo.
+    - `supabase start` completo falló por memoria (5.7 GB). Funciona con
+      `supabase start -x studio,imgproxy,vector,logflare,realtime,mailpit,postgres-meta,supavisor`.
+
+- [ ] **T1. Migración de tablas y RLS** [NUCLEO-DEMO] (R7, R6, R11, R12)
+  - `M/20261210000100_auditoria_tablas.sql` según design §5.1 y §5.2, con `visible_titular`, nota de
+    reversión y guardas de idempotencia.
+  - **Terminado:** `supabase db reset` aplica la migración y reaplicar el archivo con `psql` no falla.
+    `\dp` muestra RLS activa en las 9 tablas y ningún privilegio para `anon`.
+  - Depende de: T0
+
+- [ ] **T1b. Contrato de `/informe` y contexto para P3, primera versión** [NUCLEO-DEMO] (R8, R20.2)
+  - Reescribir `D/informe-contrato.md` y crear `D/contexto-para-p3.md`. Ambos deben ser autocontenidos,
+    para que un agente de IA construya el panel y el reparto sin leer este spec. Solo contienen contexto
+    y contratos, sin órdenes.
+  - `D/informe-contrato.md`:
+    - Rutas `/informe/v1/{creador}` y alias `/informe/{creador}` con `Deprecation`.
+    - Autenticación: JWT del titular o `x-eco-ingesta-key`.
+    - Parámetros: `mes`, `modo`, `idioma`, `limite`, `cursor`.
+    - Ejemplo JSON completo con todos los campos de R8.8, incluidos `cobertura`, `pagina` y `limites[]`.
+    - Campos de compatibilidad con `openapi.yaml`: `umbral`, `canario_detectado`, `p_valor`.
+    - Tabla de errores con código HTTP y `codigo`, incluido 403 `modo_no_permitido` cuando un JWT pide
+      `modo=simulado`.
+    - Paginación: cursor opaco, orden estable y totales calculados sobre todo el conjunto.
+    - Casos 200 especiales: titular sin obras y auditoría inactiva.
+    - Sección "Activar o desactivar la auditoría": upsert en `auditoria_preferencias` con el JWT
+      (ejemplo con `supabase-js`), columnas que se pueden escribir, política RLS que lo permite y efecto
+      en el siguiente lote.
+  - `D/contexto-para-p3.md`:
+    - **Estado de cada endpoint.** Una tabla lista cada endpoint que P3 puede usar con su estado:
+      `implementado` o `planeado (Tnn)`. Al escribir T1b todos están `planeado`: `/informe/v1/{creador}`
+      (T11), `POST /auditoria/creadores/{id}/borrar` (T23), `GET /auditoria/baja` (T22) y
+      `GET /auditoria/canarios/nota/{obra}` (T34). Cada una de esas tareas cambia su fila a
+      `implementado` como parte de su criterio de terminado.
+    - Contrato resumido con enlace al anterior.
+    - Lectura directa de `auditoria_resultados` con `select` explícito de las columnas concedidas
+      (lista exacta). Un `select *` da `permission denied`, porque el permiso es por columna.
+    - Qué filas ve el titular: solo las de modo `real` y corridas publicadas.
+    - No mostrar `obras.canario` salvo en modo `publicado`, y por qué.
+    - Quién dispara la baja: el operador, con `POST /auditoria/creadores/{id}/borrar` (planeado, T23), y
+      qué borra.
+    - Requisitos multi-titular para el panel: RLS con la sesión, sin ids fijos ni datos del seed.
+    - Requisitos multi-titular para el reparto: recorrer a todos los titulares en lotes, idempotente
+      con el único `(creador_id, periodo_inicio, periodo_fin)` de `pagos`, y comisión leída de datos, no
+      fija.
+    - La vista de operador va separada de la del titular.
+    - **Sección "Demo".** El titular nunca ve datos de modo `simulado`: ni RLS ni `/informe` con su JWT
+      se los entregan. Para mostrar una corrida simulada, el **servidor** del panel pide
+      `/informe/v1/{creador}?modo=simulado` con `x-eco-ingesta-key`. La llave nunca llega al navegador.
+      El panel muestra el rótulo `"SIMULACION"` del campo `rotulo` de forma visible junto a los
+      resultados.
+  - **Terminado:** los nombres de columnas y permisos de ambos documentos coinciden con
+    `M/20261210000100_auditoria_tablas.sql`, y todos los endpoints figuran como `planeado` con su tarea.
+    Los dos documentos se pueden entregar a P3 sin más contexto. T11 los ajusta si la implementación
+    cambia algo, y T32 los completa.
+  - Depende de: T1
+
+- [ ] **T2. Funciones SQL y triggers** [NUCLEO-DEMO] (R6, R8, R10, R11, R12)
+  - `M/20261210000200_auditoria_funciones.sql` con estas funciones:
+    - `consentimiento`, `preregistrar`, `tomar_lote`.
+    - `reservar_sondeos`: el presupuesto global queda activo. El tope por titular y el límite por
+      minuto quedan como parámetros y se prueban en T19.
+    - `guardar_sondeo`, `holm_ordenar`, `holm_ajustar`, `publicar_corrida`.
+  - Triggers de inmutabilidad y de preregistro.
+  - Permisos de ejecución solo para `service_role`.
+  - `A/pruebas_bd/preregistro.bd.test.ts`.
+  - **Terminado:** la prueba de preregistro pasa, y `authenticated` recibe "permission denied" al
+    ejecutar cualquier función `auditoria_*`.
+  - Depende de: T1
+
+- [ ] **T3. Plantillas es y en** [NUCLEO-DEMO] (R17, R18)
+  - `M/20261210000400_auditoria_plantillas_datos.sql` con todas las claves de design §15 en `es` y `en`,
+    incluidos los 7 límites, con `on conflict do nothing`.
+  - **Terminado:** el conteo de claves requeridas por idioma da el total esperado en ambos idiomas.
+  - Depende de: T1
+
+- [ ] **T4. Configuración, plantillas y registro** [NUCLEO-DEMO] (R16.1–2, R17.3–6, R14.1)
+  - `A/config.ts`: valida la configuración y devuelve la lista de faltantes sin valores.
+  - `A/plantillas.ts`: render con marcadores, respaldo de idioma y comprobación de claves al arrancar.
+  - `A/registro.ts`: lista permitida de campos y filtros de design §14.
+  - Pruebas `config.test.ts`, `plantillas.test.ts` y una prueba básica de `registro.ts` (un campo no
+    permitido se descarta).
+  - **Terminado:** las pruebas pasan, y un entorno vacío produce un error que nombra cada variable
+    obligatoria.
+  - Depende de: T0
+
+- [ ] **T5. Motor estadístico** [NUCLEO-DEMO] (R5.1–5.9)
+  - `A/estadistica.ts`: `mulberry32`, `lgamma`, `logCombinaciones`, `logSumaExp`, `logBinomialCola`,
+    `cotaP0`, `holmEnMemoria` (referencia para pruebas), `nivelDe`, `VERSION_METODOLOGIA`.
+  - `A/pruebas/generar_referencias.py` produce `A/pruebas/referencias.json` con:
+    - binomial con n hasta 50 y p0 entre 1e-25 y 0.5;
+    - `gammaln`;
+    - Holm con 3 familias, incluidos empates y p = 1.
+  - **Terminado:** `estadistica.test.ts` coincide con las referencias con error relativo < 1e-9 en
+    log-espacio. Ninguna función usa red ni BD, y los bucles son explícitos.
+  - Depende de: T0
+
+- [ ] **T6. Generador de canarios y detector** [NUCLEO-DEMO] (R1.1–2, R2.1, R1.12)
+  - `A/canarios.ts`: `generarSecreto(fuente)`, formato, `entropiaBits`, `textoCanario`.
+  - `A/detector.ts`: `normalizar`, `contieneSecreto`, `buscarControles`.
+  - **Terminado:** pasan `canarios.test.ts` (80 bits, 100 000 secretos sin repetir, chi cuadrado) y
+    `detector.test.ts` (casos de design §19).
+  - Depende de: T0
+
+- [ ] **T7. Sembrador de canarios** [NUCLEO-DEMO] (R1.3–1.11)
+  - `A/sembrador.ts`: `SembradorFragmentos(db, embeber)` y `SembradorSimulado(db)`. Incluye reanudar
+    una siembra a medias y retirar con verificación por hash.
+  - `A/pruebas_bd/siembra.bd.test.ts` con **embedding inyectado** (determinista, 384 dims).
+  - Registrar en `D/cambios-en-otros-modulos.md` las escrituras de datos en `fragmentos` y `obras`.
+  - **Terminado:**
+    - sembrar no cambia `obras.hash_sha256`;
+    - retirar deja el hash del contenido igual al anterior;
+    - con contenido modificado da `contenido_modificado` sin escribir;
+    - repetir una siembra a medias no duplica.
+  - Depende de: T2, T6
+
+- [ ] **T8. ClienteModelo y modelo mock** [NUCLEO-DEMO] (R3.2–3.3, R4.3)
+  - `A/clientes/tipos.ts`: interfaz y `ErrorModelo`.
+  - `A/clientes/mock.ts`: modelo mock de design §8.3.
+  - `A/clientes/fabrica.ts`: crea el cliente según `adaptador` y **rechaza `mock` en modo `real` en
+    todos los entornos**. Acepta un cliente de prueba inyectado solo con `ECO_ENTORNO = pruebas` (ver
+    "Regla sobre el mock y el modo real").
+  - **Terminado:** pasan `mock.test.ts` y `fabrica.test.ts`:
+    - las mismas entradas dan la misma respuesta;
+    - las probabilidades 1 y 0 se respetan, y `contaminar` emite el secreto indicado;
+    - pedir `mock` para una corrida `real` lanza error en `desarrollo`, `pruebas` y `produccion`;
+    - un cliente de prueba inyectado se acepta con `ECO_ENTORNO = pruebas` y una fila
+      `adaptador = 'prueba'` creada dentro de la prueba, y se rechaza en `desarrollo` y `produccion`.
+  - Depende de: T5
+
+- [ ] **T9. Selección y prompts** [NUCLEO-DEMO] (R3.4–3.6, R10.1–10.2, R15.5–5b)
+  - `A/seleccion.ts`: `EstrategiaSeleccion` y `EstrategiaMixta`.
+  - `A/prompts.ts`: prompts por tipo con plantillas, `prefijo` solo para las reglas de
+    `AUDITORIA_PREFIJO_REGLAS`, y cálculo de `cota_usd` y `hash_prompt`.
+  - **Terminado:** pasan `seleccion.test.ts` y `prompts.test.ts`:
+    - la selección es determinista por semilla;
+    - una obra de pago solo recibe `recuerdo`;
+    - las obras `prohibido` quedan excluidas;
+    - ningún prompt de obra ni de control negativo contiene un secreto.
+  - Depende de: T4, T6
+
+- [ ] **T10a. Fases sembrar, planear y preregistrar** [NUCLEO-DEMO] (R1, R2.1–2.2, R2.5, R6, R10.1–10.2, R15.3–15.5b)
+  - `A/fases/sembrar.ts`, `A/fases/planear.ts`, `A/fases/preregistrar.ts` y `A/fases/motor.ts`. El motor
+    despacha por fase y guarda el cursor y el avance de fase en la misma transacción.
+  - Planear crea pruebas, sondeos, controles negativos (1:1, con mínimo) y un control positivo por
+    modelo, con `on conflict do nothing`.
+  - Prueba `A/pruebas_bd/fases_planeacion.bd.test.ts`:
+    - planear dos veces da los mismos conteos;
+    - `pruebas_planeadas` y `sondeos_planeados` coinciden con las filas;
+    - `hash_prompts` es reproducible con la misma semilla;
+    - tras el preregistro, insertar un sondeo falla;
+    - un titular sin consentimiento no tiene canarios ni sondeos.
+  - **Terminado:** la prueba pasa.
+  - Depende de: T2, T3, T7, T8, T9
+
+- [ ] **T10b. Fase ejecutar con reservas y presupuesto global** [NUCLEO-DEMO] (R3.7, R8, R10.4–10.7, R12.2–12.4)
+  - `A/fases/ejecutar.ts`: arriendo, reserva por lotes, llamada al `ClienteModelo`, detector y guardado
+    uno por uno. Corta al llegar a `LOTE_MAX_SEGUNDOS`.
+  - Al reservar, marca `omitido` lo que perdió consentimiento o regla permitida.
+  - Prueba `A/pruebas_bd/fase_ejecutar.bd.test.ts`:
+    - dos lotes concurrentes no toman el mismo sondeo;
+    - repetir un lote no duplica costo ni resultados;
+    - una reserva vencida vuelve a `pendiente` y su cota pasa a `costo_incierto_usd`;
+    - con un presupuesto bajo quedan sondeos sin reservar y el gasto queda ≤ presupuesto;
+    - un `guardar_sondeo` con un `lote_id` viejo no escribe.
+  - **Terminado:** la prueba pasa.
+  - Depende de: T10a
+
+- [ ] **T10c. Fases validar, evaluar, holm_ordenar y holm_ajustar** [NUCLEO-DEMO] (R2.3–2.6, R5.2–5.6)
+  - `A/fases/validar.ts`, `A/fases/evaluar.ts` y `A/fases/holm.ts`.
+  - Prueba `A/pruebas_bd/fases_evaluacion.bd.test.ts`:
+    - un control positivo fallido o un control negativo detectado invalida solo a ese modelo;
+    - `log_p_crudo` coincide con `logBinomialCola`;
+    - el Holm en SQL sobre una familia de 300 pruebas coincide con `holmEnMemoria`, tanto en un lote
+      como en lotes de 50;
+    - las pruebas no evaluadas quedan con p = 1.
+  - **Terminado:** la prueba pasa.
+  - Depende de: T10b
+
+- [ ] **T10d. Fases resumir, cerrar y publicar, y endpoints de `auditoria`** [NUCLEO-DEMO] (R4, R7.2, R12.1, R12.5, R13.1–13.2, R13.5)
+  - `A/fases/resumir.ts`: niveles y conteos.
+  - `A/fases/cerrar.ts`: estados `completada`, `parcial` y `abortada_presupuesto`.
+  - `A/fases/publicar.ts`: escribe `auditorias` solo en modo `real` y marca `visible_titular`.
+  - `A/index.ts` con los endpoints `POST /corridas`, `GET /corridas/{id}`, `POST /corridas/{id}/avanzar`
+    (409 `lote_en_curso`), `POST /canarios/sembrar` y `POST /canarios/retirar`. La llave se compara en
+    tiempo constante y los errores usan `_shared/http.ts`.
+  - Si `supabase/config.jsonc` necesita `verify_jwt = false` para la función, hacer el cambio mínimo y
+    registrarlo.
+  - Prueba `A/pruebas_bd/endpoints_auditoria.bd.test.ts`:
+    - sin llave o con una llave incorrecta responde 401;
+    - con el mock, una corrida **simulada** llega a `terminada` solo con llamadas a `avanzar`, no
+      escribe en `auditorias` y no marca `visible_titular`;
+    - **publicación real sin mock:** una corrida `real` preparada directamente en la base de datos
+      (pruebas y sondeos ya evaluados, fase `resumir`) avanza por `avanzar` hasta `terminada`, escribe
+      una fila en `auditorias` por (obra, modelo) y marca `visible_titular`. No se llama a ningún modelo;
+    - `POST /corridas` con `modo = real` y solo el modelo mock activo falla con el error de la fábrica;
+    - repetir `avanzar` sobre una corrida terminada no llama al modelo.
+  - **Terminado:** la prueba pasa.
+  - Depende de: T10c
+
+- [ ] **T11. Edge Function `informe`** [NUCLEO-DEMO] (R8)
+  - `I/index.ts` y `I/consultas.ts`. `consultasInforme(db, creadorId, ...)` es el único punto de acceso
+    a datos: usa `service_role` y filtra por `creador_id`.
+  - Cubre:
+    - validación de parámetros y autenticación;
+    - 403 por propiedad, y 403 cuando un JWT pide `modo=simulado`;
+    - 404 y los casos 200 especiales;
+    - paginación por cursor y textos por idioma;
+    - ruta `/informe/v1/` y alias con `Deprecation`.
+  - Ajustar `D/informe-contrato.md` si algo cambió respecto a T1b, y actualizar la sección `/informe`
+    de `docs/openapi.yaml`.
+  - **Terminado:** la respuesta real con datos sintéticos tiene la misma forma que el ejemplo del
+    contrato, y `/informe/v1/{creador}` figura como `implementado` en `D/contexto-para-p3.md`.
+  - Depende de: T1b, T10d
+
+- [ ] **T12. Datos sintéticos, seed de desarrollo y demo** [NUCLEO-DEMO] (R14, R16.3)
+  - `A/herramientas/datos_sinteticos.ts`: N titulares, M obras y semilla, con UUID aleatorios, usuarios
+    Auth locales y mezcla de reglas e idiomas.
+  - `A/herramientas/seed_desarrollo.sql`: fila del modelo mock en `auditoria_modelos`, nunca en
+    migraciones.
+  - `A/herramientas/demo.ts`: recibe el titular por `ECO_DEMO_CREADOR_ID`, solo crea corridas
+    `simulado` y se niega a correr en producción.
+  - **Terminado:** dos ejecuciones con la misma semilla producen la misma forma de datos sin ningún id
+    fijo, y `demo.ts` con `ECO_ENTORNO=produccion` termina con error.
+  - Depende de: T10d
+
+- [ ] **T13. Pruebas de RLS** [NUCLEO-DEMO] (R7.4–7.6, R21.5)
+  - `A/pruebas_bd/rls.bd.test.ts`, por PostgREST con el JWT de 3 titulares:
+    - A no ve filas de B;
+    - **ningún titular ve filas `simulado` ni de corridas en curso o sin publicar, aunque sean suyas**;
+    - cada titular ve sus filas publicadas (de la corrida real preparada en la base, como en T10d);
+    - un `select *` sobre `auditoria_resultados` da `permission denied` y el `select` explícito
+      documentado en T1b funciona;
+    - las preferencias solo son propias;
+    - `anon` no ve nada;
+    - `authenticated` no lee canarios, sondeos, corridas, modelos, plantillas, envíos, alertas ni
+      métricas.
+  - **Terminado:** todas las aserciones pasan.
+  - Depende de: T10d, T12
+
+- [ ] **T14. Workflows n8n de corrida y siembra** [NUCLEO-DEMO] (R10.4)
+  - `N/auditoria_corrida.json` y `N/auditoria_siembra.json` según design §12, sin URL ni llaves en el
+    JSON. El modo de la corrida es un parámetro del workflow (`real` por defecto).
+  - **Terminado:** los workflows se importan en n8n y, contra `functions serve` local, el de corrida
+    lleva una corrida simulada a `terminada`.
+  - Depende de: T10d
+
+- [ ] **T15. Pruebas de informe y punta a punta** [NUCLEO-DEMO] (R8, R21.4, R21.6)
+  - `A/pruebas_bd/informe.bd.test.ts`:
+    - respuestas 401, 403, 403 con JWT y `modo=simulado`, 400 y 404;
+    - 200 con auditoría inactiva y 200 sin obras;
+    - 3 páginas sin repetir ni omitir filas, con los mismos totales en cada una.
+  - `A/pruebas_bd/punta_a_punta.bd.test.ts`, en modo `simulado`, con un titular sin obras, uno con una y
+    uno con 12:
+    - mock con probabilidad 1 → `evidencia`;
+    - mock con probabilidad 0 → `sin_hallazgos`;
+    - `contaminar` → `invalido`.
+  - **Terminado:** ambas pruebas pasan.
+  - Depende de: T11, T12
+
+- [ ] **HITO DEMO (cierra el bloque)** [NUCLEO-DEMO]
+  - Arranque: `supabase db reset`, `functions serve` y el modelo mock.
+  - Recorrido:
+    1. `demo.ts` siembra en modo simulado, crea una corrida simulada y la avanza hasta `terminada`.
+    2. `GET /informe/v1/{creador}?modo=simulado` con la llave devuelve un informe rotulado
+       "SIMULACION", con niveles, límites y paginación.
+    3. El mismo informe pedido con el JWT del titular responde 403.
+    4. El informe `real` de ese titular responde 404 `informe_no_disponible`.
+  - **Terminado:** el guion es reproducible y está en `D/como-correr-y-probar.md` (borrador), y todas
+    las pruebas del bloque pasan.
+
+---
+
+## Bloque NUCLEO-LANZAMIENTO
+
+Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
+
+- [ ] **T16. Prueba de humo en Edge Runtime** [NUCLEO-LANZAMIENTO] (R21.3b)
+  - `A/pruebas/humo_edge.sh`: `functions serve auditoria` sobre la base local, con siembra y retiro en
+    una obra sintética usando el embedding real de gte-small.
+  - **Terminado:** el embedding tiene 384 dimensiones y no es nulo tras sembrar y tras retirar, y el
+    contenido queda restaurado.
+  - Depende de: T10d
+
+- [ ] **T17. Adaptadores reales y resiliencia** [NUCLEO-LANZAMIENTO] (R3.8, R11.4–11.7)
+  - `A/clientes/openai_compatible.ts`, `anthropic.ts`, `gemini.ts` y `A/reintentos.ts`.
+  - **Terminado:** `clientes.test.ts` y `reintentos.test.ts` pasan con respuestas grabadas y sin red.
+    Cubren 429 con `Retry-After` corto y largo, 5xx, 408, timeout, 4xx sin reintento y formato inválido.
+  - Depende de: T8, T10b
+
+- [ ] **T18. Modelo caído no invalida a los demás** [NUCLEO-LANZAMIENTO] (R11.7, R12.5)
+  - Prueba BD en modo `simulado` con dos modelos mock, uno que siempre falla.
+  - **Terminado:** la corrida cierra `parcial` y el modelo que funciona tiene niveles válidos.
+  - Depende de: T17, T10d
+
+- [ ] **T19. Presupuesto por titular, concurrencia y tasa** [NUCLEO-LANZAMIENTO] (R10.3, R10.8, R12.3–12.4)
+  - Concurrencia por modelo en `ejecutar`. Pruebas del tope por titular, de `limite_por_minuto` y del
+    cierre `abortada_presupuesto`.
+  - **Terminado:** en todas las pruebas el gasto real queda ≤ presupuesto y ningún titular pasa su tope.
+  - Depende de: T10b, T10d
+
+- [ ] **T26. Corrección de `alta_creador`** [NUCLEO-LANZAMIENTO] (R19)
+  - `M/20261210000600_auditoria_alta_creador.sql` y `A/pruebas_bd/alta_creador.bd.test.ts`.
+  - Commit aparte "p4: cambio en modulo ajeno", con registro en `D/cambios-en-otros-modulos.md` y
+    pruebas de P1 y P2 antes y después.
+  - **Terminado:** los 4 casos de design §16 pasan.
+  - Depende de: T0
+
+- [ ] **T20. Cancelar, fallida y salud** [NUCLEO-LANZAMIENTO] (R12.6, R13.3–13.4)
+  - `POST /corridas/{id}/cancelar`, paso a `fallida` por `errores_seguidos` y `GET /auditoria/salud`.
+  - **Terminado:** las pruebas comprueban que:
+    - una corrida cancelada no reserva más sondeos;
+    - 3 errores seguidos llevan a `fallida`;
+    - `salud` sin llave no expone la configuración;
+    - `salud` con llave lista los proveedores sin valores de llaves.
+  - Depende de: T10d
+
+- [ ] **T21. Observabilidad y alertas** [NUCLEO-LANZAMIENTO] (R14)
+  - `M/20261210000300_auditoria_vistas.sql` con `auditoria_metricas`.
+  - Creación de alertas en las fases, endpoints de alertas y `N/auditoria_alertas.json`.
+  - `registro.test.ts` completo: corre una corrida simulada capturando `console.log` y exige cero
+    apariciones de secretos, texto de obra, correos y llaves de prueba.
+  - **Terminado:** las pruebas pasan y cada tipo de alerta se genera en alguna prueba.
+  - Depende de: T10d, T18
+
+- [ ] **T22. Correo mensual** [NUCLEO-LANZAMIENTO] (R9)
+  - Endpoints de envíos, token de baja HMAC, `GET /auditoria/baja` y `N/auditoria_correo.json`.
+  - **Terminado:** las pruebas comprueban que:
+    - hay un solo envío por (titular, periodo, modo);
+    - un fallo programa un reintento;
+    - reanudar no reenvía;
+    - los correos simulados solo van al operador;
+    - el cuerpo no contiene secretos;
+    - la baja pone `correo_activo = false`.
+    Además, `GET /auditoria/baja` figura como `implementado` en `D/contexto-para-p3.md`.
+  - Depende de: T11, T21
+
+- [ ] **T23. Consentimiento, retiro y borrado** [NUCLEO-LANZAMIENTO] (R15.4, R15.6–15.7)
+  - Retiro de canarios al desactivar la auditoría, `POST /creadores/{id}/borrar` y
+    `auditoria_borrar_datos_de_creador`.
+  - **Terminado:** las pruebas comprueban que:
+    - desactivar a mitad de corrida marca `omitido`;
+    - la siguiente siembra retira el canario y restaura el fragmento;
+    - borrar al titular en `creadores` deja cero filas suyas en `auditoria_*`.
+    Además, `POST /auditoria/creadores/{id}/borrar` figura como `implementado` en
+    `D/contexto-para-p3.md`.
+  - Depende de: T7, T10d
+
+- [ ] **T24. Retención** [NUCLEO-LANZAMIENTO] (R7.8)
+  - `auditoria_purgar_retencion` y `M/20261210000500_auditoria_cron.sql` (solo si existe `pg_cron`).
+  - **Terminado:** en la prueba, los sondeos viejos quedan sin prompt ni respuesta y conservan sus
+    hashes.
+  - Depende de: T2
+
+- [ ] **T25. Candado de producción** [NUCLEO-LANZAMIENTO] (R16.3)
+  - **Terminado:** con `ECO_ENTORNO=produccion`, la corrida simulada responde 400, el informe simulado
+    con llave responde 400 y `demo.ts` falla. Con `ECO_PERMITIR_SIMULADO=true` las tres cosas se
+    permiten. En ningún caso la fábrica acepta `mock` en una corrida `real`.
+  - Depende de: T11, T12
+
+- [ ] **T27. Monte Carlo** [NUCLEO-LANZAMIENTO] (R21.7)
+  - **Terminado:** `montecarlo.test.ts` pasa con semilla:
+    - bajo H0, la tasa de `evidencia` queda ≤ alfa;
+    - con secretos de 12 bits, la tasa empírica queda ≤ p0 dentro del intervalo;
+    - con q conocida, la potencia queda dentro del intervalo al 99 %.
+  - Depende de: T5, T8
+
+- [ ] **T28. Reanudación y Holm por lotes a escala** [NUCLEO-LANZAMIENTO] (R5.5, R10.5–10.7, R21.8)
+  - `reanudacion.bd.test.ts`: aborta un lote a la mitad.
+  - Holm en SQL con 5000 pruebas en lotes de 2000, comparado con `holmEnMemoria`.
+  - **Terminado:** cada clave de idempotencia aparece una vez, ninguna queda `pendiente` y el Holm
+    coincide.
+  - Depende de: T10b, T10c
+
+- [ ] **T29. Prueba de carga** [NUCLEO-LANZAMIENTO] (R21.9)
+  - `carga.bd.test.ts` con 200 titulares × 1–10 obras, en modo simulado.
+  - **Terminado:** tiempo < `PRUEBA_CARGA_MAX_SEGUNDOS`, costo ≤ presupuesto y aislamiento comprobado
+    en 20 titulares al azar. Los resultados quedan anotados en `D/como-correr-y-probar.md`.
+  - Depende de: T13, T19
+
+- [ ] **T30. Contrato contra openapi** [NUCLEO-LANZAMIENTO] (R8.8, R21.10)
+  - **Terminado:** `contrato.test.ts` valida las respuestas de `informe.bd.test.ts` contra el esquema de
+    `docs/openapi.yaml`, y `redocly lint` no da errores.
+  - Depende de: T11
+
+- [ ] **T31. Integración continua** [NUCLEO-LANZAMIENTO] (R16.5)
+  - `.github/workflows/auditoria.yml` según design §18, con un `grep` que falle si aparecen ids o correos
+    del seed en el código o las migraciones del módulo.
+  - **Terminado:** el workflow pasa en un push a `p4/auditoria`.
+  - Depende de: T15, T30
+
+- [ ] **T32. Documentación final** [NUCLEO-LANZAMIENTO] (R7, R15.8–15.9, R18.2, R20)
+  - Crear `D/metodologia.md` con:
+    - p0, la binomial, los controles y su cota `1 - 0.05^(1/n)`, Holm, los niveles y el preregistro;
+    - D8 y la expectativa de memorización;
+    - el titular que ve su canario, y que la evidencia es la corrida preregistrada;
+    - **estado de validación:** si el modo `real` con proveedores externos ya se ejecutó o no (con
+      fecha, modelos y resultado si se ejecutó), y que la demo y todas las pruebas automáticas usan el
+      modelo simulado.
+  - Crear `D/operacion.md`: correr, reanudar, cancelar, rotar llaves, qué hacer ante cada alerta y
+    activar la confirmación de correo en Supabase.
+  - Crear `D/privacidad.md`:
+    - subencargados;
+    - los compradores reciben texto con canario;
+    - borrador de aviso y términos marcado "requiere revisión legal";
+    - verificación de los términos de los proveedores.
+  - Crear `D/limites-conocidos.md`, con archivo y línea, incluido que `obras.canario` es legible por el
+    titular. Indica también si el modo `real` con proveedores externos fue ejecutado o no, y que la demo
+    usa el modelo simulado.
+  - Completar `D/como-correr-y-probar.md`, `D/informe-contrato.md`, `D/contexto-para-p3.md` (estado
+    actual de cada endpoint) y `D/cambios-en-otros-modulos.md`, y agregar las filas de `auditoria_*` en
+    `docs/contratos.md`.
+  - **Terminado:** cada documento existe y enlaza con los demás, el estado de validación del modo `real`
+    es explícito en `metodologia.md` y `limites-conocidos.md`, y los comandos de
+    `como-correr-y-probar.md` funcionan en una base limpia.
+  - Depende de: T15 (los borradores pueden empezar antes)
+
+---
+
+## Bloque EXTENSION
+
+- [ ] **T33. Prueba difusa** [EXTENSION] (R5.10–5.11)
+  - Sondeo `continuacion` solo en reglas de `AUDITORIA_PREFIJO_REGLAS`, p-valor por permutación y tope
+    `indicio` con N < 99.
+  - **Terminado:** pasan las pruebas unitarias y el Monte Carlo de la prueba difusa.
+  - Depende de: T10c, T27
+- [ ] **T34. Modo `publicado`** [EXTENSION] (R1.13)
+  - Nota de instrucciones y `GET /auditoria/canarios/nota/{obra}` con el JWT del dueño.
+  - **Terminado:** en la prueba, el dueño obtiene la nota y otro titular recibe 403. El endpoint figura
+    como `implementado` en `D/contexto-para-p3.md`.
+  - Depende de: T10d
+- [ ] **T35. Endpoint de métricas** [EXTENSION] (R14.4)
+  - **Terminado:** la prueba con llave pasa.
+  - Depende de: T21
+
+## FUTURO (solo se documenta en `D/metodologia.md` y `D/limites-conocidos.md`)
+
+- [ ] **T36.** Pendiente para versiones futuras:
+  - buscar el secreto en buscadores web;
+  - variar las plantillas de anclaje por obra;
+  - monitor externo o tablero de métricas;
+  - uso de `auditar_prohibidas`.
+
+---
+
+## T37. Verificación de lanzamiento [NUCLEO-LANZAMIENTO]
+
+Cada punto se marca `[x]` (cumplido) o `[ ]` (pendiente), con la prueba o el documento que lo
+demuestra. Los puntos [DECISION] solo se cumplen con la decisión escrita del equipo o de la asesoría
+legal.
+
+**Multi-titular y datos**
+- [ ] Sin ids, correos, nombres, idiomas ni umbrales de personas en código, migraciones ni plantillas (T31).
+- [ ] Toda lectura y escritura de datos de titular filtrada por `creador_id` (T11, T13).
+- [ ] Punta a punta con 3 titulares (T15) y carga con 200 (T29).
+- [ ] Paginación de `/informe` (T15).
+- [ ] Contrato y contexto entregables a P3, con el estado de cada endpoint al día (T1b, T32).
+
+**Canarios y estadística**
+- [ ] Secretos de 80 bits, únicos (T6).
+- [ ] Siembra y retiro restauran el fragmento (T7) y funcionan en Edge Runtime (T16).
+- [ ] Binomial y Holm contra referencias (T5, T10c); Holm por lotes a escala (T28); Monte Carlo (T27).
+- [ ] Preregistro inmutable (T2, T10a).
+- [ ] Controles negativos y positivos invalidan cuando deben (T10c, T15).
+
+**Ejecución**
+- [ ] Lotes reanudables sin duplicar (T10b, T28); modelo caído aislado (T18).
+- [ ] Presupuesto global (T10b) y por titular (T19) con corte duro.
+- [ ] Cancelar, `fallida` y salud (T20).
+- [ ] La fábrica rechaza `mock` en modo `real` en todos los entornos (T8, T10d, T25).
+
+**Seguridad y RLS**
+- [ ] RLS: aislamiento, sin simulados ni corridas sin publicar para titulares, `anon` sin acceso (T13).
+- [ ] `/informe` valida la propiedad en código y usa `service_role` filtrado (T11, T15).
+- [ ] Sin secretos en logs (T21), en correos (T22) ni en el repo (revisión de `git log -p`).
+- [ ] `alta_creador` corregido (T26) y confirmación de correo activada en el proyecto (operador).
+
+**Operación y despliegue**
+- [ ] Alertas de los 4 tipos (T21); `operacion.md` (T32).
+- [ ] Candado de producción (T25); migraciones idempotentes (T1–T3, T24, T26, CI).
+- [ ] CI pasa (T31).
+- [ ] Llaves de modelos y SMTP cargadas como secretos (operador).
+- [ ] Precios e ids de modelos verificados en la documentación oficial y anotados en `auditoria_modelos.nota` (operador).
+- [ ] Modo `real` con proveedores externos ejecutado al menos una vez, o declarado como no ejecutado en `metodologia.md` y `limites-conocidos.md` (T32, operador).
+
+**Internacionalización**
+- [ ] `es` y `en` completas; respaldo de idioma registrado (T3, T4).
+
+**Privacidad [DECISION]**
+- [ ] D1: consentimiento por defecto decidido.
+- [ ] D2: tratamiento de las obras `prohibido` decidido.
+- [ ] D3: retención decidida.
+- [ ] D4: términos de los proveedores verificados antes del modo `real`.
+- [ ] D5: base legal y aviso decididos, incluido que los compradores reciben texto con canario.
+- [ ] D8: texto de obra hacia proveedores decidido.
+- [ ] Borrador de aviso y términos revisado por asesoría legal.
+
+**Documentación**
+- [ ] `metodologia.md`, `operacion.md`, `privacidad.md`, `como-correr-y-probar.md`, `informe-contrato.md`, `contexto-para-p3.md`, `limites-conocidos.md`, `cambios-en-otros-modulos.md` (T32).
+- [ ] Límites fijos presentes en el informe, el correo y la documentación (T3, T11, T22, T32).
