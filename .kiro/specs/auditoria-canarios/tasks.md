@@ -469,7 +469,7 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
     permiten. En ningún caso la fábrica acepta `mock` en una corrida `real`.
   - Depende de: T11, T12
 
-- [ ] **T27. Monte Carlo** [NUCLEO-LANZAMIENTO] (R21.7)
+- [x] **T27. Monte Carlo** [NUCLEO-LANZAMIENTO] (R21.7)
   - **Terminado:** `montecarlo.test.ts` pasa con semilla:
     - bajo H0, la tasa de `evidencia` queda ≤ alfa;
     - con secretos de 12 bits, la tasa empírica queda ≤ p0 dentro del intervalo;
