@@ -11,8 +11,8 @@
 -- No se edita la migración 20261210000400 (ya aplicada): se inserta la versión 2 y el catálogo usa la
 -- versión activa más alta. Los canarios ya sembrados conservan su `texto_canario` (versión 1); los
 -- prompts se arman con el anclaje sembrado, no con la plantilla vigente.
--- Número 0800: va después de todas las migraciones de auditoría previstas (0500 cron, 0600 alta_creador,
--- 0700 vistas) y de las ya aplicadas.
+-- Número 0800: después de las migraciones de auditoría ya aplicadas. Las previstas con número menor (0500,
+-- 0600 y 0700, fijadas en design §5) solo se aplican con `supabase db reset` en local; nada se ha subido a remoto.
 -- Idempotente: "on conflict do nothing".
 --
 -- Reversión:

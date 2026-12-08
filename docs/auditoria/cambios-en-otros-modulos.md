@@ -16,6 +16,8 @@ Comando: `deno test supabase/functions/_shared/ supabase/functions/consulta/`
 | 2026-12-08 | T0, antes de cualquier cambio (Deno 2.9.8) | 22 pasan, 0 fallan |
 | 2026-12-08 | T7, antes de las escrituras en `fragmentos` y `obras` | 22 pasan, 0 fallan |
 | 2026-12-08 | T7, después | 22 pasan, 0 fallan |
+| 2026-12-09 | T26, antes de reemplazar `alta_creador` | 22 pasan, 0 fallan |
+| 2026-12-09 | T26, después | 22 pasan, 0 fallan |
 
 ## Escrituras de datos en tablas de P1
 
@@ -63,4 +65,9 @@ sintéticos que se borraron al terminar:
 
 | Fecha | Archivo | Dueño | Qué cambia | Por qué | Cómo revertir | Pruebas antes / después |
 |---|---|---|---|---|---|---|
-| — | — | — | Sin cambios de archivos todavía | — | — | — |
+| 2026-12-09 | Función `public.alta_creador()` (definida en `supabase/migrations/20261201000100_esquema_inicial.sql`; ese archivo **no se edita**) | P1 | La migración propia `20261210000600_auditoria_alta_creador.sql` la reemplaza: un usuario con `email_confirmed_at` nulo recibe un titular propio sin email y no se enlaza con nadie; con el correo confirmado (al crearse o con el trigger nuevo `auditoria_al_confirmar_correo` en `auth.users`) se enlaza al titular precargado con ese email si no tiene usuario y el titular propio no tiene obras. Funciones nuevas: `auditoria_enlazar_creador_confirmado` y `auditoria_al_confirmar_correo`, solo `service_role`. | Con la versión original, quien se registrara con el email de un titular precargado tomaba sus obras sin confirmar el correo (design §16, R19). | La definición original está copiada en el encabezado de la migración, con los `drop trigger` y `drop function`. | 22/22 antes y 22/22 después; `alta_creador.bd.test.ts` 5/5 |
+
+Pendiente para P1 y el operador: activar la confirmación de correo en el proyecto (Authentication → Providers → Email →
+Confirm email). Sin ella, Supabase marca el correo como confirmado al registrarse y el enlace ocurre igual que antes,
+aunque ya solo con el email exacto. Efecto visible para P1: los usuarios de Auth creados sin correo confirmado tienen un
+titular con `email = null` hasta que confirmen.

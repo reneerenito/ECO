@@ -573,12 +573,21 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
   - **Terminado:** en todas las pruebas el gasto real queda ≤ presupuesto y ningún titular pasa su tope.
   - Depende de: T10b, T10d
 
-- [ ] **T26. Corrección de `alta_creador`** [NUCLEO-LANZAMIENTO] (R19)
+- [x] **T26. Corrección de `alta_creador`** [NUCLEO-LANZAMIENTO] (R19)
   - `M/20261210000600_auditoria_alta_creador.sql` y `A/pruebas_bd/alta_creador.bd.test.ts`.
   - Commit aparte "p4: cambio en modulo ajeno", con registro en `D/cambios-en-otros-modulos.md` y
     pruebas de P1 y P2 antes y después.
   - **Terminado:** los 4 casos de design §16 pasan.
   - Depende de: T0
+  - **Notas de cierre (2026-12-09):**
+    - `alta_creador.bd.test.ts` tiene 5 pruebas: los 4 casos de design §16 (sin confirmar no enlaza; al confirmar se
+      enlaza el precargado y se borra el propio vacío, también si el usuario se crea ya confirmado; con obras propias no
+      se fusiona y queda un `warning`; el email de otro usuario no se toca y, si nadie lo tiene, va al titular propio) y
+      los permisos de las funciones nuevas.
+    - Pruebas de P1 y P2: 22/22 antes y 22/22 después. Registrado en `D/cambios-en-otros-modulos.md`, con lo que
+      falta del lado del operador (activar la confirmación de correo).
+    - Número 0600 según design §5, aunque 0800 ya existe: en local se aplica con `supabase db reset`. Se corrigió el
+      comentario de la 0800, que decía lo contrario (solo comentario).
 
 - [ ] **T20. Cancelar, fallida y salud** [NUCLEO-LANZAMIENTO] (R12.6, R13.3–13.4)
   - `POST /corridas/{id}/cancelar`, paso a `fallida` por `errores_seguidos` y `GET /auditoria/salud`.
