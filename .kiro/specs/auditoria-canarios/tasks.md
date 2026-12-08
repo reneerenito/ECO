@@ -811,7 +811,7 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
       `postgres` con `assertEquals` y sus metadatos pueden diferir con los mismos datos. Ahora compara filas planas.
     - Resultado: auditoría 248 pruebas OK, informe 2 OK, P1 y P2 22 OK.
 
-- [ ] **T31. Integración continua** [NUCLEO-LANZAMIENTO] (R16.5)
+- [x] **T31. Integración continua** [NUCLEO-LANZAMIENTO] (R16.5)
   - `.github/workflows/auditoria.yml` según design §18, con un `grep` que falle si aparecen ids o correos
     del seed en el código o las migraciones del módulo.
   - **Terminado:** el workflow pasa en un push a `p4/auditoria`.
@@ -969,7 +969,7 @@ Estado final al 2026-12-10. Las rutas de prueba son relativas a `supabase/functi
 `pruebas/humo_edge.sh` OK, `herramientas/hito_demo.sh` OK y `herramientas/probar_n8n.sh` OK (casos A a F).
 
 **Multi-titular y datos**
-- [x] Sin ids, correos, nombres, idiomas ni umbrales de personas en código, migraciones ni plantillas: `herramientas/revisar_datos_fijos.sh` (16 valores del seed en 118 archivos, sin coincidencias; falla con un id del seed insertado a propósito). En CI falta ejecutarlo en GitHub (T31).
+- [x] Sin ids, correos, nombres, idiomas ni umbrales de personas en código, migraciones ni plantillas: `herramientas/revisar_datos_fijos.sh` (16 valores del seed en 118 archivos, sin coincidencias; falla con un id del seed insertado a propósito). Verificado por el responsable del modulo en GitHub Actions el 2026-12-08 (workflow auditoria en verde, rama p4/auditoria).
 - [x] Toda lectura y escritura de datos de titular filtrada por `creador_id`: `informe/consultas.test.ts`, `pruebas_bd/rls.bd.test.ts`.
 - [x] Punta a punta con 3 titulares: `pruebas_bd/punta_a_punta.bd.test.ts`, `pruebas_bd/rls.bd.test.ts`.
 - [x] Carga con 200 titulares: `pruebas_bd/carga.bd.test.ts` (12,8 s de corrida, costo dentro del presupuesto, aislamiento en 20 titulares).
@@ -1001,7 +1001,7 @@ Estado final al 2026-12-10. Las rutas de prueba son relativas a `supabase/functi
 **Operación y despliegue**
 - [x] Alertas de los 4 tipos (los 6 del esquema): `pruebas_bd/observabilidad.bd.test.ts` (`costo_alto`), `presupuesto.bd.test.ts`, `modelo_caido.bd.test.ts`, `punta_a_punta.bd.test.ts` y `cancelar_salud.bd.test.ts`; aviso al operador: `herramientas/probar_n8n.sh` caso E. `docs/auditoria/operacion.md` §7.
 - [x] Candado de producción: `pruebas_bd/candado.bd.test.ts`. Migraciones idempotentes: las 12 `*_auditoria_*.sql` reaplicadas con `ON_ERROR_STOP` tras `supabase db reset` sin errores (T31, local).
-- [ ] CI pasa. Pendiente: el workflow no se ha ejecutado en GitHub porque no se hizo push (T31; `docs/auditoria/limites-conocidos.md` §2).
+- [x] CI pasa. Verificado por el responsable del modulo en GitHub Actions el 2026-12-08 (workflow auditoria en verde, rama p4/auditoria) (T31).
 - [ ] Llaves de modelos y SMTP cargadas como secretos (operador). Pendiente; pasos en `docs/auditoria/operacion.md` §2 y §8.
 - [ ] Precios e ids de modelos verificados y anotados en `auditoria_modelos.nota` (operador). Pendiente; pasos en `docs/auditoria/operacion.md` §2.
 - [x] Modo `real` con proveedores externos declarado como no ejecutado: `docs/auditoria/metodologia.md` §10 y `limites-conocidos.md` §1.
