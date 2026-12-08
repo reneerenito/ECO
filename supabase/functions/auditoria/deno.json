@@ -27,6 +27,6 @@
     "lint": "deno lint",
     "test": "deno test --allow-env --allow-read --allow-net",
     "test:unitarias": "deno test --allow-env --allow-read pruebas/",
-    "referencias": "python3 pruebas/generar_referencias.py > pruebas/referencias.json"
+    "referencias": "~/.cache/eco-auditoria-venv/bin/python pruebas/generar_referencias.py > pruebas/referencias.json"
   }
 }

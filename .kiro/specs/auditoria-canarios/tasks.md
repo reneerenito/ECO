@@ -172,7 +172,7 @@ Ninguna prueba se salta esa regla. Para probar el camino `real` sin proveedores 
     obligatoria.
   - Depende de: T0
 
-- [ ] **T5. Motor estadístico** [NUCLEO-DEMO] (R5.1–5.9)
+- [x] **T5. Motor estadístico** [NUCLEO-DEMO] (R5.1–5.9)
   - `A/estadistica.ts`: `mulberry32`, `lgamma`, `logCombinaciones`, `logSumaExp`, `logBinomialCola`,
     `cotaP0`, `holmEnMemoria` (referencia para pruebas), `nivelDe`, `VERSION_METODOLOGIA`.
   - `A/pruebas/generar_referencias.py` produce `A/pruebas/referencias.json` con:
