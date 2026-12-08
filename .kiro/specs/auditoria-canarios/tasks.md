@@ -776,11 +776,19 @@ Orden de ejecución: primero T16, T17, T18, T19 y T26; luego el resto.
       repetir los rangos ya aplicados no cambia ningún valor.
     - Resultado: auditoría 244 pruebas OK, informe 2 OK, P1 y P2 22 OK.
 
-- [ ] **T29. Prueba de carga** [NUCLEO-LANZAMIENTO] (R21.9)
+- [x] **T29. Prueba de carga** [NUCLEO-LANZAMIENTO] (R21.9)
   - `carga.bd.test.ts` con 200 titulares × 1–10 obras, en modo simulado.
   - **Terminado:** tiempo < `PRUEBA_CARGA_MAX_SEGUNDOS`, costo ≤ presupuesto y aislamiento comprobado
     en 20 titulares al azar. Los resultados quedan anotados en `D/como-correr-y-probar.md`.
   - Depende de: T13, T19
+  - **Notas de cierre (2026-12-10):** `pruebas_bd/carga.bd.test.ts` corre en la suite normal (unos 18 s).
+    - 200 titulares con 1 a 10 obras (semilla 2029), corrida simulada por la API con lotes de 200 sondeos y 3 obras por
+      titular. Comprueba `terminada/completada`, tiempo menor que `PRUEBA_CARGA_MAX_SEGUNDOS` (300), costo más costo
+      incierto dentro del presupuesto, todos los sondeos `ok` y aislamiento del informe en 20 titulares al azar.
+    - Medido: 1155 obras, 542 pruebas, 1322 sondeos, 12,8 s de corrida, 0,012574 USD. Anotado en
+      `D/como-correr-y-probar.md` §3. El mock no tiene latencia de red; el tiempo con proveedores reales no está medido.
+    - `correrSimulada` acepta un número máximo de lotes (por defecto 100, como antes).
+    - Resultado: auditoría 249 pruebas OK, informe 2 OK, P1 y P2 22 OK.
 
 - [x] **T30. Contrato contra openapi** [NUCLEO-LANZAMIENTO] (R8.8, R21.10)
   - **Terminado:** `contrato.test.ts` valida las respuestas de `informe.bd.test.ts` contra el esquema de

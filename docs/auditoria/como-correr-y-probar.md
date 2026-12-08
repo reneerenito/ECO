@@ -57,6 +57,18 @@ cd ../../.. && deno test --allow-env --allow-read supabase/functions/_shared/ su
   consentimiento ni otros modelos activos**: la demo los deja (titulares sintéticos con `auditoria_activa`, el modelo `eco-mock` y
   sus corridas), así que corre `supabase db reset` entre la demo y las pruebas.
 
+### Prueba de carga (T29)
+
+`pruebas_bd/carga.bd.test.ts` corre dentro de la suite: 200 titulares con 1 a 10 obras (semilla 2029), una corrida
+simulada completa por la API con el mock (probabilidad 0,5) y el informe de 20 titulares elegidos al azar. Variables:
+`PRUEBA_CARGA_TITULARES` (200 por defecto) y `PRUEBA_CARGA_MAX_SEGUNDOS` (300 por defecto).
+
+Resultado del 2026-12-10 en la máquina de desarrollo, con la base local recién reseteada: 1155 obras, 200 titulares
+auditados, 542 pruebas, 1322 sondeos (todos `ok`), 4,6 s de inserción, 12,8 s de corrida, 0,012574 USD de costo
+simulado sobre 2,00 USD de presupuesto, estado `completada`. Los 20 informes traen solo obras de su titular y sus
+totales coinciden con la base. El mock no tiene latencia de red: con proveedores reales el tiempo lo domina la latencia
+de cada llamada, y no está medido.
+
 ## 4. Guion del HITO DEMO
 
 Con lo anterior corriendo, desde la raíz del repo:
