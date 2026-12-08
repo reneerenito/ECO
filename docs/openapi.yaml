@@ -7,7 +7,7 @@ info:
 
     * /obras ............ Persona 1 (estable)
     * /consulta ......... Persona 2 (implementado, fase 1)
-    * /informe/{creador}  Persona 4 (PROPUESTA: la ajusta su dueña)
+    * /informe/v1/{creador} Persona 4 (implementado; contrato completo en docs/auditoria/informe-contrato.md)
 
     Todos los errores usan el mismo formato: `{"error": {"codigo": "...", "mensaje": "..."}}`.
 servers:
@@ -208,42 +208,34 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
 
-  /informe/{creador}:
+  /informe/v1/{creador}:
     get:
       tags: [Auditoría (P4)]
-      summary: "PROPUESTA · Informe de auditoría de un creador"
+      summary: Informe de auditoría de un titular
+      description: |
+        Resultados de la última corrida terminada (o la del `mes` pedido) para un titular. Con JWT solo el
+        dueño; con `x-eco-ingesta-key` cualquier titular. Con JWT, `modo=simulado` responde 403.
+        Contrato completo, errores y ejemplos: `docs/auditoria/informe-contrato.md`.
+        `/informe/{creador}` es un alias temporal que añade `Deprecation: true` y `Link`.
       parameters:
-        - in: path
-          name: creador
-          required: true
-          schema: { type: string, format: uuid }
-        - in: query
-          name: mes
-          schema: { type: string, example: 2026-11 }
+        - { in: path, name: creador, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: mes, schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$', example: 2026-12 } }
+        - { in: query, name: modo, schema: { type: string, enum: [real, simulado], default: real } }
+        - { in: query, name: idioma, schema: { type: string, pattern: '^[a-z]{2}(-[A-Z]{2})?$', example: es } }
+        - { in: query, name: limite, schema: { type: integer, minimum: 1, maximum: 200 } }
+        - { in: query, name: cursor, schema: { type: string }, description: Valor opaco de pagina.siguiente_cursor }
       security: [{ jwtCreador: [] }, { llaveIngesta: [] }]
       responses:
         '200':
           description: Informe
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  creador_id: { type: string, format: uuid }
-                  periodo: { type: string }
-                  modelos_sondeados: { type: array, items: { type: string } }
-                  obras_auditadas: { type: integer }
-                  detecciones: { type: integer }
-                  umbral: { type: number }
-                  resultados:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        obra_id: { type: string, format: uuid }
-                        modelo: { type: string }
-                        canario_detectado: { type: boolean }
-                        p_valor: { type: number }
+              schema: { $ref: '#/components/schemas/InformeAuditoria' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '405': { $ref: '#/components/responses/Error' }
 
 components:
   securitySchemes:
@@ -270,6 +262,62 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    InformeAuditoria:
+      type: object
+      required: [version_contrato, creador_id, periodo, modo, auditoria_activa, resultados, pagina, resumen, limites]
+      properties:
+        version_contrato: { type: string, example: "1.0" }
+        creador_id: { type: string, format: uuid }
+        periodo: { type: string, nullable: true, example: 2026-12 }
+        modo: { type: string, enum: [real, simulado] }
+        rotulo: { type: string, nullable: true, description: '"SIMULACION" si modo = simulado' }
+        auditoria_activa: { type: boolean }
+        idioma: { type: string }
+        estado_corrida: { type: string, nullable: true, enum: [completada, parcial, abortada_presupuesto] }
+        modelos_sondeados: { type: array, items: { type: string } }
+        obras_auditadas: { type: integer }
+        detecciones: { type: integer }
+        umbral: { type: number }
+        alfa: { type: number }
+        correccion: { type: string, example: holm }
+        controles:
+          type: object
+          properties:
+            negativos_total: { type: integer }
+            negativos_con_deteccion: { type: integer }
+            positivos_total: { type: integer }
+            positivos_detectados: { type: integer }
+            modelos_invalidos: { type: array, items: { type: string } }
+        cobertura:
+          type: object
+          properties:
+            obras_elegibles: { type: integer }
+            obras_auditadas: { type: integer }
+        resultados:
+          type: array
+          items:
+            type: object
+            properties:
+              obra_id: { type: string, format: uuid }
+              titulo: { type: string }
+              modelo: { type: string }
+              prueba: { type: string, enum: [exacta, difusa] }
+              nivel: { type: string, enum: [evidencia, indicio, sin_hallazgos, invalido, no_evaluado] }
+              p_crudo: { type: number }
+              p_ajustado: { type: number, nullable: true }
+              canario_detectado: { type: boolean }
+              p_valor: { type: number }
+        pagina:
+          type: object
+          properties:
+            limite: { type: integer }
+            total_resultados: { type: integer }
+            siguiente_cursor: { type: string, nullable: true }
+        resumen: { type: string }
+        limites: { type: array, items: { type: string } }
+        version_metodologia: { type: string }
+        generado_en: { type: string, format: date-time }
+
     Regla:
       type: string
       enum: [libre, de_pago, prohibido]

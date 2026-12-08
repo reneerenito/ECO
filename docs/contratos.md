@@ -15,6 +15,10 @@ una tabla, ábrelo como PR o issue para la Persona 1; no edites las migraciones.
 | `consultas` | P2 | P3, P4 | Una fila por obra usada en cada llamada; `solicitud_id` las agrupa. |
 | `pagos` | P3 | P3 | `comision_pct` por defecto 15. |
 | `auditorias` | P4 | P3, P4 | `umbral` se fija antes de medir. |
+| `auditoria_preferencias` | P3 (con la sesión del titular: solo `creador_id`, `auditoria_activa`, `correo_activo`, `idioma_informe`, `modo_siembra`, y solo su fila) · P4 | P3, P4 | Consentimiento y correo del titular. Sin fila no se audita (`opt_in`). Detalle en `docs/auditoria/informe-contrato.md` §8. |
+| `auditoria_resultados` | P4 | P3 (con la sesión del titular, columnas explícitas, solo modo `real` y corridas publicadas) · P4 | Una fila por prueba (obra, modelo). Detalle en `docs/auditoria/contexto-para-p3.md` §5. |
+| `auditoria_modelos`, `auditoria_corridas`, `auditoria_canarios`, `auditoria_sondeos`, `auditoria_envios`, `auditoria_alertas`, `auditoria_plantillas` | P4 | P4 | Solo `service_role`: `anon` y `authenticated` no tienen acceso. Guardan secretos de canarios, prompts y respuestas. |
+| `auditoria_metricas` (vista) | — | P4 | Solo `service_role`. La expone `GET /auditoria/corridas/{id}/metricas` con `x-eco-ingesta-key`. |
 
 Las Edge Functions usan la llave `service_role`, que se salta RLS. El panel (P3) usa la sesión del
 creador, y RLS solo le deja ver lo suyo.
