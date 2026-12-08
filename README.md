@@ -192,7 +192,7 @@ Respuestas: `201` obra registrada · `409 obra_duplicada` · `400` datos inváli
 
 ### Calcular embeddings pendientes
 ```bash
-curl -X POST "$BASE/obras/reindexar?limite=50" -H "x-eco-ingesta-key: $SECRETO"
+curl -X POST "$BASE/obras/reindexar?limite=10" -H "x-eco-ingesta-key: $SECRETO"
 ```
 
 ### Publicar cambios de la función o del esquema en la nube
@@ -236,7 +236,6 @@ Avisar al equipo antes de `db push --remote`.
   lo completa `/obras/reindexar`, para no rebasar el límite de tiempo de la Edge Function.
 
 ---
-
 ## Estructura del repo
 
 ```

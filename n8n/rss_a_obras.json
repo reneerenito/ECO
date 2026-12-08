@@ -137,7 +137,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Config').first().json.base_url }}/obras/reindexar?limite=50",
+        "url": "={{ $('Config').first().json.base_url }}/obras/reindexar?limite=10",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {
