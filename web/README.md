@@ -131,6 +131,35 @@ curl -X POST http://127.0.0.1:54321/functions/v1/consulta \
 Ojo: las obras del seed no tienen embeddings en local, así que `/consulta` no las encuentra. Usa una
 obra registrada desde el panel (corta, ver «Fallos de `/obras`»).
 
+## Auditoría (Etapa 5)
+
+`/panel/auditoria` integra el módulo de P4 (`docs/auditoria/informe-contrato.md` y `contexto-para-p3.md`):
+
+* **Consentimiento** (`auditoria_preferencias`, §8 del contrato). Sin fila no se audita (`opt_in`).
+  Para activar hay que marcar «Leí el aviso». El aviso es el texto de `docs/auditoria/privacidad.md` §7,
+  copiado en `lib/auditoria.ts` y mostrado con la etiqueta **«Borrador. Requiere revisión legal»**.
+  La Server Action `cambiarConsentimiento` solo escribe `creador_id` (de la sesión) y `auditoria_activa`.
+* **Informe** (`lib/informe.ts`, solo servidor): `GET /functions/v1/informe/v1/{creador}` con el **JWT
+  del titular**. Recorre las páginas con `siguiente_cursor` (200 por página, tope 10 páginas). Nunca
+  usa `x-eco-ingesta-key`/`INGESTA_SECRET` ni pide `modo=simulado`.
+* Se muestran siempre el `resumen` y los `limites[]` completos; los resultados se agrupan por obra
+  (primero las que tienen hallazgos), con el p-valor ajustado en notación científica.
+* `404 informe_no_disponible` → **«Aún no hay informe de auditoría»**. Otros errores muestran un
+  mensaje propio, nunca el del servidor. `lib/auditoria.ts` copia solo los campos conocidos del JSON.
+* No se muestra ningún canario. Modo `publicado` (`canarios/nota`) y las opciones de correo/idioma no
+  están en el panel todavía.
+
+Probar en local (necesita las funciones con las variables de desarrollo de P4,
+`docs/auditoria/como-correr-y-probar.md` §2):
+
+```bash
+npx supabase functions serve --no-verify-jwt --env-file supabase/functions/.env   # desde la raíz
+```
+
+Para ver un informe con resultados en local hay que generar una corrida (`demo.ts` de P4). Esa corrida
+es `simulado` y un titular nunca la ve; para probar la vista se puede relabelar a `real` **solo en la
+base local** (se deshace con `npx supabase db reset`).
+
 ## Reglas de seguridad del panel
 
 * Solo la llave **publishable**. En `web/` nunca van `service_role`/secret ni `INGESTA_SECRET`.
@@ -148,14 +177,15 @@ web/
 │   ├── auth/acciones.ts      Server Actions: registrar, ingresar, salir
 │   ├── auth/confirmar/       callback del correo
 │   ├── ingresar/ registro/   formularios (Client Components con useActionState)
-│   └── panel/                layout protegido, resumen, obras, perfil, consultas e ingresos
-├── components/               Campo, Aviso, EnConstruccion
+│   └── panel/                layout protegido, resumen, obras, perfil, consultas, ingresos y auditoría
+├── components/               Campo, Aviso, insignias, selector de regla, paginación
 └── lib/
     ├── supabase/             clientes navegador/servidor, entorno y sesión del proxy
     ├── titular.ts            obtenerTitular()
     ├── columnas.ts           columnas permitidas por tabla
     ├── obras.ts perfil.ts ingesta.ts       reglas de negocio de obras, perfil y /obras
     ├── consultas.ts ingresos.ts            historial, regla de ingreso, comisión y meses
+    ├── auditoria.ts informe.ts             contrato de /informe (P4), aviso de consentimiento
     ├── errores-bd.ts formato.ts            mensajes de error y formato es-MX
     ├── rutas.ts errores.ts validacion.ts   funciones puras (con pruebas *.test.ts)
 ```
@@ -168,4 +198,4 @@ web/
 | 2 | Obras, reglas y perfil | ✅ |
 | 3 | Consultas e ingresos | ✅ |
 | 4 | Reparto de pagos (migración SQL + pg_cron, PR a P1): ver [`docs/p3/pagos-reparto.md`](../docs/p3/pagos-reparto.md) | ✅ local · ⏳ revisión de P1 |
-| 5 | Auditoría (P4) | ⬜ |
+| 5 | Auditoría (P4) | ✅ |
