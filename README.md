@@ -8,7 +8,7 @@ independiente que esas reglas se respeten.
 registrar obra → publicar reglas (semáforo) → consulta de una IA por API → medir y repartir pagos →
 auditar. Precios y cifras son supuestos a validar; los pagos son simulados.
 
-> Última actualización: 30 de noviembre de 2026 (Día 1 cerrado por la Persona 1).
+> Última actualización: 8 de diciembre de 2026.
 
 ---
 
@@ -16,10 +16,14 @@ auditar. Precios y cifras son supuestos a validar; los pagos son simulados.
 
 | Persona | Módulo | Estado |
 |---|---|---|
-| **1 · Lesli** | Datos e ingesta | ✅ Día 1 terminado: esquema, datos de prueba, `buscar_fragmentos` y `POST /obras` en local y en la nube. Falta: n8n RSS y pruebas con archivo y URL. |
-| 2 · *por asignar* | API de acceso y medidor | ⬜ Desbloqueado: ya puede programar `/consulta` contra datos reales. |
-| 3 · *por asignar* | Pagos y panel del creador | ⬜ Desbloqueado: ya puede programar login y vistas con los datos de Ana. |
-| 4 · *por asignar* | Auditoría y canarios | ⬜ Desbloqueado: tabla `obras` (con columnas de canario) y `auditorias` listas. |
+| **1 · Leslie** | Datos e ingesta | ✅ **Terminado.** Esquema, datos de prueba, `buscar_fragmentos`, `POST /obras`, workflow n8n RSS con el blog de Ana e integración con `/consulta` probada en la nube. |
+| 2 · *Seldon* | API de acceso y medidor | ✅ **Terminado.** `POST /consulta` con semáforo, 402, límites de uso y registro en `consultas`. Agente de prueba en n8n. |
+| 3 · *Kevin* | Pagos y panel del creador | ⚠️ **Sin avances en el repo.** La carpeta `web/` está vacía y no existe la función de reparto. Es lo único que falta para la demo completa. |
+| 4 · *Marco* | Auditoría y canarios | ✅ **Terminado.** Canarios, sondeo de modelos, prueba estadística, `GET /informe`, correo mensual y CI. |
+
+**Lo que ya se puede mostrar hoy (probado el 8 dic en la nube):** Ana publica en su blog → n8n lo
+registra en ECO → una app pregunta → ECO pide pago (402) → la app paga → recibe el texto con
+*"Con aporte de Ana Morales"*. Ver [Demo rápida](#demo-rápida-con-curl).
 
 **Proyecto compartido en Supabase:** `https://nezmzvsqlqgiecuhmpxn.supabase.co`
 (pide a la Persona 1 la invitación a la organización). Las llaves están en
@@ -47,21 +51,25 @@ auditar. Precios y cifras son supuestos a validar; los pagos son simulados.
 - [x] Bucket privado `originales` en Storage
 - [x] Función SQL `buscar_fragmentos(pregunta, n)` para la Persona 2
 - [x] Datos de prueba (seed) con Ana, Beto, un comprador y una API key de prueba
-- [x] Edge Function `POST /obras`: sube a Storage, fragmenta, calcula hash y sello de tiempo,
-      genera embeddings. Probada con JSON en local y en la nube.
-- [x] `POST /obras/reindexar`: embeddings pendientes (12 de 12 en la nube)
+- [x] Edge Function `POST /obras`: sube a Storage, fragmenta, calcula hash y sello de tiempo y
+      genera embeddings
+- [x] `POST /obras/reindexar` para embeddings pendientes (de 10 en 10)
 - [x] Contratos: `docs/contratos.md` y `docs/openapi.yaml`
 - [x] Repo con carpetas `/supabase`, `/web`, `/n8n`, `/docs`
-- [ ] Probar `/obras` con archivo (PDF/Word) y con URL
-- [ ] Workflow n8n de RSS que llama a `/obras` (`n8n/rss_a_obras.json` ya está escrito)
-- [ ] Integración con la Persona 2 (semana 2)
+- [x] Workflow n8n de RSS que llama a `/obras`, probado con el blog de Ana (2 artículos
+      registrados; la segunda corrida responde `obra_duplicada`)
+- [x] Integración con la Persona 2: un artículo que entró por RSS se consulta con `/consulta`
+      (402 → pago → respuesta con atribución)
+- [x] "Confirm email" activado en Auth (pedido por P4)
+- [ ] Opcional: probar `/obras` con un PDF o Word y con una URL
 
 ### Persona 2 · API de acceso y medidor
-- [ ] Edge Function `POST /consulta`: valida API key, aplica el semáforo (libre, de pago,
+- [x] Edge Function `POST /consulta`: valida API key, aplica el semáforo (libre, de pago,
       prohibido) y responde 402 con precio cuando corresponde
-- [ ] Tabla `api_keys` (ya existe) y limitación de uso
-- [ ] Registro de cada consulta en `consultas`
-- [ ] Agente de prueba (SDK o script) para la demo
+- [x] Límites de uso por minuto y por día (429)
+- [x] Registro de cada consulta en `consultas`
+- [x] Agente de prueba: `n8n/agente_prueba_consulta.json`, `docs/postman_consulta.json` y
+      `pruebas/consulta_curls.txt`
 
 ### Persona 3 · Pagos y panel del creador
 - [ ] Next.js con Supabase Auth: registro, obras, reglas, consultas e ingresos
@@ -69,10 +77,19 @@ auditar. Precios y cifras son supuestos a validar; los pagos son simulados.
       pg_cron y escribe en `pagos`
 - [ ] Stripe en modo prueba (opcional); para el MVP basta un ledger simulado
 
-### Persona 4 · Auditoría y canarios (módulo opcional pero vistoso)
-- [ ] Workflows n8n: inserta canarios, sondea 2 o 3 modelos y guarda resultados en `auditorias`
-- [ ] Prueba estadística con umbral fijado antes de medir
-- [ ] `GET /informe/{creador}` y correo mensual desde n8n
+Ya hay datos reales para trabajar: la tabla `consultas` tiene cobros de prueba, incluido el del
+artículo del aguinaldo de Ana. Lo que expone la auditoría para el panel está en
+[docs/auditoria/contexto-para-p3.md](docs/auditoria/contexto-para-p3.md).
+
+### Persona 4 · Auditoría y canarios
+- [x] Workflows n8n: siembra de canarios, corrida de sondeo, alertas y correo mensual
+      (`n8n/auditoria/`)
+- [x] Prueba estadística con umbral fijado antes de medir (Holm para comparaciones múltiples)
+- [x] `GET /informe/v1/{creador}` y correo mensual desde n8n
+- [x] Consentimiento, retiro, borrado de datos y retención
+- [x] CI en GitHub Actions (`.github/workflows/auditoria.yml`)
+
+Documentación completa del módulo: [docs/auditoria/README.md](docs/auditoria/README.md).
 
 ---
 
@@ -80,10 +97,10 @@ auditar. Precios y cifras son supuestos a validar; los pagos son simulados.
 
 | Etapa | Qué | Estado |
 |---|---|---|
-| **Día 1** · arranque | Esquema compartido de 8 tablas, contratos OpenAPI, mocks y repo | ✅ Hecho (30 nov) |
-| **Semana 1** · cada módulo con mocks | P1: tablas, RLS y `/obras` · P2: `/consulta` con semáforo y 402 · P3: login y vistas · P4: prototipo de sondeo y prueba estadística | 🔄 En curso |
-| **Semana 2** · integración | 1 → 2: registrar una obra y consultarla de verdad · 2 → 3: las consultas generan cobros, comisión y reparto visibles en el panel | ⬜ |
-| **Semana 3** · cierre | P4 integra auditoría e informe · pruebas de punta a punta · ensayo de demo y exposición | ⬜ |
+| **Día 1** · arranque | Esquema compartido, contratos OpenAPI, mocks y repo | ✅ Hecho (30 nov) |
+| **Semana 1** · cada módulo con mocks | P1: tablas, RLS y `/obras` · P2: `/consulta` con semáforo y 402 · P3: login y vistas · P4: sondeo y prueba estadística | ✅ P1, P2 y P4 · ⚠️ P3 sin avances |
+| **Semana 2** · integración | 1 → 2: registrar una obra y consultarla de verdad · 2 → 3: las consultas generan cobros, comisión y reparto visibles en el panel | ✅ 1 → 2 (8 dic) · ⬜ 2 → 3 (depende de P3) |
+| **Semana 3** · cierre | P4 integra auditoría e informe · pruebas de punta a punta · ensayo de demo y exposición | ✅ Auditoría lista · ⬜ ensayo de demo |
 
 Fechas exactas: **por definir en equipo**.
 
@@ -93,24 +110,25 @@ Fechas exactas: **por definir en equipo**.
 
 | De | Para | Contrato | Estado |
 |---|---|---|---|
-| P1 | P2 | Función `buscar_fragmentos(pregunta, n)` y tabla `fragmentos` | ✅ Listo |
-| P2 | P3 | Tabla `consultas` (comprador, obra, fecha, costo) | ✅ Tabla creada, la llena P2 |
-| P3 | Todos | Tabla `pagos` y reglas de reparto | ✅ Tabla creada, la llena P3 |
-| P1 | P4 | Tabla `obras` para insertar canarios | ✅ Listo (`canario`, `canario_insertado_en`) |
-| P4 | P3 | `GET /informe/{creador}` y tabla `auditorias` | ✅ Tabla creada; endpoint propuesto en `openapi.yaml` |
+| P1 | P2 | Función `buscar_fragmentos(pregunta, n)` y tabla `fragmentos` | ✅ En uso por `/consulta` |
+| P2 | P3 | Tabla `consultas` (comprador, obra, fecha, costo) | ✅ La llena `/consulta`; falta que P3 la lea |
+| P3 | Todos | Tabla `pagos` y reglas de reparto | ⬜ Tabla creada; falta la función de reparto |
+| P1 | P4 | Tabla `obras` para insertar canarios | ✅ En uso (`canario`, `canario_insertado_en`) |
+| P4 | P3 | `GET /informe/v1/{creador}` y tablas `auditorias` y `auditoria_*` | ✅ Implementado; falta que P3 lo muestre |
 
 Detalle de qué tabla escribe cada quien, valores de los enums e IDs fijos de prueba:
 **[docs/contratos.md](docs/contratos.md)**. Endpoints: **[docs/openapi.yaml](docs/openapi.yaml)**.
 
 ### Datos de prueba fijos (para los mocks de todos)
 
-| Qué | ID |
+| Qué | ID o valor |
 |---|---|
-| Ana Morales (`ana@ejemplo.com`) | `a0000000-0000-4000-8000-000000000001` |
+| Ana Morales | `a0000000-0000-4000-8000-000000000001` |
 | Beto Ramírez | `a0000000-0000-4000-8000-000000000002` |
 | Comprador FinApp Demo | `c0000000-0000-4000-8000-000000000001` |
 | API key de prueba (en claro) | `eco_test_demo_0000000000000000` |
-| Obras de Ana | `b0000000-…-000000000001` a `…005` (de pago, libres y una prohibida) |
+| Obras de Ana (seed) | `b0000000-…-000000000001` a `…005` (de pago, libres y una prohibida) |
+| Blog de Ana (feed RSS) | `https://finanzasconana-eco.blogspot.com/feeds/posts/default?alt=rss` |
 
 ---
 
@@ -118,9 +136,12 @@ Detalle de qué tabla escribe cada quien, valores de los enums e IDs fijos de pr
 
 1. Cada carpeta tiene un dueño único; nadie edita código de otro módulo.
 2. Los cambios de esquema solo los hace la Persona 1; los demás los piden por issue o PR.
-3. Todo cambio que cruce módulos va por PR con revisión del dueño.
+3. Todo cambio que cruce módulos va por PR con revisión del dueño. Los cambios de P4 en módulos
+   ajenos están registrados en
+   [docs/auditoria/cambios-en-otros-modulos.md](docs/auditoria/cambios-en-otros-modulos.md).
 4. Un proyecto Supabase compartido; cada quien trabaja local con Supabase CLI.
 5. Una sola instancia de n8n con credenciales compartidas; los workflows se exportan como JSON al repo.
+   La credencial se llama **`ECO · x-eco-ingesta-key`** en todos los workflows.
 6. Cada módulo tiene su spec en Kiro y su `CLAUDE.md` para trabajar solo en su carpeta.
 7. Sincronización corta 2 veces por semana: qué terminé, qué me bloquea, qué necesito de otro módulo.
 
@@ -131,12 +152,38 @@ prueba con datos reales de otro módulo, está documentado en `/docs` y fue revi
 
 ## Demo de punta a punta (Ana)
 
-1. Ana se registra y conecta su feed (P1, P3).
-2. Marca artículos como "de pago" y resúmenes como "libres" (P3).
-3. Una app de prueba consulta a ECO: lo libre responde, lo de pago devuelve 402 y luego responde
-   con pago (P2).
-4. El panel de Ana muestra la consulta, el cobro, la comisión de 15% y su ingreso (P3).
-5. Ana recibe su informe de auditoría (P4).
+| Paso | Quién | Estado |
+|---|---|---|
+| 1. Ana se registra y conecta su feed | P1, P3 | ✅ Feed conectado y funcionando · ⬜ registro en el panel (P3) |
+| 2. Marca artículos como "de pago" y resúmenes como "libres" | P3 | ⬜ Falta el panel (hoy se puede cambiar con SQL) |
+| 3. Una app consulta: lo libre responde, lo de pago devuelve 402 y luego responde con pago | P2 | ✅ Probado en la nube |
+| 4. El panel de Ana muestra la consulta, el cobro, la comisión de 15% y su ingreso | P3 | ⬜ Falta el panel y el reparto |
+| 5. Ana recibe su informe de auditoría | P4 | ✅ Informe y correo implementados |
+
+**Para la demo:** Ana usa un correo falso (`ana@ejemplo.com`) y con "Confirm email" activo nadie
+puede enlazarse a ella. Antes de la demo, cámbienle a Ana un correo real que alguien del equipo
+pueda abrir (SQL Editor de la nube):
+```sql
+update creadores set email = 'correo-real@gmail.com'
+where id = 'a0000000-0000-4000-8000-000000000001';
+```
+Luego esa persona se registra en el panel con ese correo, lo confirma y queda enlazada a Ana.
+
+### Demo rápida con curl
+```bash
+BASE=https://nezmzvsqlqgiecuhmpxn.supabase.co/functions/v1
+KEY=eco_test_demo_0000000000000000
+
+# Sin pagar → 402 con el precio del artículo de Ana
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"¿Qué hago con mi aguinaldo?"}'; echo
+
+# Aceptando el pago → 200 con el texto y "Con aporte de Ana Morales"
+curl -s -X POST "$BASE/consulta" -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  -d '{"pregunta":"¿Qué hago con mi aguinaldo?","aceptar_pago":true,"precio_maximo":1}'; echo
+```
+Momento "en vivo": publicar una entrada nueva en el blog de Ana, correr el workflow de n8n y
+consultarla al instante.
 
 ---
 
@@ -157,6 +204,7 @@ Probado en Windows con **Git Bash**. En Mac o Linux, los mismos comandos en la T
 ```bash
 # 1. Abre Docker Desktop
 cd /c/proyectos/eco
+git pull
 npx supabase start        # levanta la base local con migraciones y datos de prueba
 # Studio (ver tablas y correr SQL): http://127.0.0.1:54323
 ```
@@ -172,7 +220,9 @@ npx supabase functions serve --no-verify-jwt --env-file supabase/functions/.env
 **Ojo con la versión nueva del CLI (3.x):**
 * La configuración está en `supabase/config.jsonc` (no en `config.toml`).
 * `db push` apunta a la base **local** por defecto; para la nube agrega `--remote`.
+* Para publicar una función sin Docker: `--use-api --project-ref nezmzvsqlqgiecuhmpxn`.
 * En las preguntas Yes/No, la opción marcada por defecto suele ser **No**: muévela con las flechas.
+* En Git Bash, los comandos de Docker con rutas llevan `MSYS_NO_PATHCONV=1` al inicio.
 
 ---
 
@@ -194,11 +244,14 @@ Respuestas: `201` obra registrada · `409 obra_duplicada` · `400` datos inváli
 ```bash
 curl -X POST "$BASE/obras/reindexar?limite=10" -H "x-eco-ingesta-key: $SECRETO"
 ```
+No subir el límite: con 50 la función se queda sin recursos (`WorkerResourceExhausted`) cuando
+los textos son largos. Si quedan pendientes, se llama otra vez.
 
 ### Publicar cambios de la función o del esquema en la nube
 ```bash
 npx supabase functions deploy obras --no-verify-jwt
 npx supabase db push --remote
+npx supabase migration list --remote   # comprobar que local y nube coinciden
 ```
 
 ### Cuando alguien pida un cambio de esquema
@@ -209,64 +262,98 @@ npx supabase migration new agrega_columna_x
 ```
 Avisar al equipo antes de `db push --remote`.
 
-### Workflow de n8n (RSS → /obras) — pendiente
-1. En n8n: *Import from file* → `n8n/rss_a_obras.json`.
-2. Crea una credencial **Header Auth** llamada `ECO ingesta`: Name `x-eco-ingesta-key`,
-   Value = `INGESTA_SECRET` de la nube. Asígnala a los 3 nodos HTTP.
-3. En el nodo **Config**, pon `base_url` = `https://nezmzvsqlqgiecuhmpxn.supabase.co/functions/v1`.
-4. Ponle un feed a Ana: `update creadores set rss_url = 'https://…/feed' where email = 'ana@ejemplo.com';`
-5. Ejecuta el workflow a mano. Los artículos repetidos responden 409 y se ignoran.
-6. Si lo cambias, expórtalo y súbelo al repo.
+### Workflow de n8n (RSS → /obras)
+Archivo: `n8n/rss_a_obras.json`. Corre cada 6 horas o a mano.
+
+1. **n8n en Docker** (una sola vez; Git Bash):
+   ```bash
+   MSYS_NO_PATHCONV=1 docker run -d --name n8n --restart unless-stopped -p 5678:5678 -v n8n_data:/home/node/.n8n docker.n8n.io/n8nio/n8n
+   ```
+   Abrir http://localhost:5678 y crear la cuenta local.
+2. **Importar:** menú **⋯ → Import JSON** → `n8n/rss_a_obras.json`.
+3. **Credencial:** en el nodo *Feeds de creadores* → **Connect to Header Auth** → Name
+   `x-eco-ingesta-key`, Value = `INGESTA_SECRET` de la nube. Nombre de la credencial:
+   `ECO · x-eco-ingesta-key`. Elegirla también en *POST /obras* y *Completar embeddings*.
+4. **Config:** `base_url` ya trae `https://nezmzvsqlqgiecuhmpxn.supabase.co/functions/v1`.
+5. **Feed de un creador** (SQL Editor de la nube):
+   ```sql
+   update creadores set rss_url = 'https://…/feeds/posts/default?alt=rss' where id = '…';
+   ```
+6. **Ejecutar** con el botón *Execute*. Los artículos nuevos entran con la regla por defecto del
+   creador (`de_pago` para Ana); los repetidos responden `obra_duplicada` y se ignoran.
+7. Si se cambia el workflow: **⋯ → Export JSON** y reemplazar `n8n/rss_a_obras.json` en el repo.
+   El export no incluye el valor del secreto.
+
+En el nodo *POST /obras*, la vista previa del JSON se ve en rojo con `undefined`: es normal, solo
+se resuelve al ejecutar.
 
 ---
 
 ## Decisiones técnicas
 
-* **Embeddings con gte-small** de Supabase (384 dimensiones): gratis y sin llave de OpenAI. La
-  Persona 2 debe usar `supabase/functions/_shared/embeddings.ts` para la pregunta, si no los
-  vectores no son comparables.
+* **Embeddings con gte-small** de Supabase (384 dimensiones): gratis y sin llave de OpenAI. P1 y P2
+  usan el mismo `supabase/functions/_shared/embeddings.ts`, así los vectores son comparables.
 * **Búsqueda híbrida**: combina significado (pgvector) y palabras en español. Nunca devuelve obras
-  prohibidas; el cobro (402) lo decide `/consulta`.
+  prohibidas; el cobro (402) lo decide `/consulta`, que además descarta lo poco relevante
+  (`SIMILITUD_MINIMA = 0.86`).
 * **Sello de tiempo** = hora del servidor (`sellado_en`) + hash SHA-256 del original. Mejora futura:
   sello externo verificable (OpenTimestamps).
 * **Seguridad**: RLS en todas las tablas; el creador solo ve lo suyo; `compradores` y `api_keys` solo
-  las tocan las Edge Functions; `buscar_fragmentos` solo la ejecuta el servidor.
+  las tocan las Edge Functions; `buscar_fragmentos` solo la ejecuta el servidor. Un usuario nuevo
+  solo se enlaza a un creador precargado después de confirmar su correo (migración de P4).
+* **Canarios**: la auditoría anexa una marca a un fragmento de la copia que sirve ECO, sin tocar el
+  original ni su hash.
 * **Precios** en USD por consulta con 4 decimales (`0.0200`). Supuestos a validar.
 * **Embeddings en línea**: los primeros 20 fragmentos de cada obra se calculan al subirla; el resto
-  lo completa `/obras/reindexar`, para no rebasar el límite de tiempo de la Edge Function.
+  lo completa `/obras/reindexar` de 10 en 10.
 
 ---
+
 ## Estructura del repo
 
 ```
 eco/
 ├── supabase/
-│   ├── migrations/         esquema, RLS, Storage y buscar_fragmentos      (P1)
-│   ├── seed.sql            datos de prueba de Ana                          (P1)
-│   ├── functions/obras/    POST /obras                                     (P1)
-│   ├── functions/_shared/  fragmentar, extraer texto, embeddings           (P1; P2 reutiliza embeddings.ts)
-│   ├── functions/consulta/ POST /consulta                                  (P2, por crear)
-│   ├── config.jsonc        configuración del CLI
-│   └── CLAUDE.md           instrucciones para Claude Code del módulo P1
-├── web/                    panel Next.js                                   (P3)
-├── n8n/                    workflows exportados como JSON                  (P1 y P4)
-├── docs/                   contratos.md y openapi.yaml                     (todos)
-└── .kiro/specs/            spec de cada módulo para Kiro
+│   ├── migrations/            2026120100xx: esquema, RLS, Storage, buscar_fragmentos   (P1)
+│   │                          2026121000xx: tablas y funciones de auditoría             (P4)
+│   ├── seed.sql               datos de prueba de Ana                                    (P1)
+│   ├── functions/obras/       POST /obras, /obras/feeds, /obras/reindexar               (P1)
+│   ├── functions/_shared/     fragmentar, extraer texto, embeddings                     (P1; los usan P2 y P4)
+│   ├── functions/consulta/    POST /consulta y semáforo                                 (P2)
+│   ├── functions/auditoria/   canarios, corridas, estadística, envíos                   (P4)
+│   ├── functions/informe/     GET /informe/v1/{creador}                                 (P4)
+│   ├── config.jsonc           configuración del CLI
+│   └── CLAUDE.md              instrucciones para Claude Code del módulo P1
+├── web/                       panel Next.js                                             (P3, vacío)
+├── n8n/
+│   ├── rss_a_obras.json       RSS → /obras                                              (P1)
+│   ├── agente_prueba_consulta.json  agente de prueba de /consulta                       (P2)
+│   └── auditoria/             siembra, corrida, alertas y correo                        (P4)
+├── pruebas/consulta_curls.txt pruebas manuales de /consulta                             (P2)
+├── docs/
+│   ├── contratos.md           quién escribe cada tabla e IDs de prueba                  (todos)
+│   ├── openapi.yaml           contratos de la API                                       (todos)
+│   ├── postman_consulta.json  colección de Postman                                      (P2)
+│   └── auditoria/             metodología, operación, privacidad, contrato del informe  (P4)
+├── .github/workflows/         CI de auditoría                                           (P4)
+└── .kiro/specs/               spec de cada módulo para Kiro
 ```
 
 ---
 
 ## Riesgos y mitigación
 
-* **Integración tardía**: mocks desde el día 1 y contratos fijos. ✅ Mocks listos.
-* **Cambios de esquema que rompen a otros**: solo la Persona 1 migra, con aviso previo.
-* **Auditoría frágil**: es módulo opcional; si no alcanza, la demo se sostiene sin ella.
-* **Costos de API de modelos al sondear**: muestreo y pocas consultas en el MVP.
-* **Dependencia de una sola persona (P1)**: esquema y contratos listos en el día 1. ✅ Cumplido.
+* **Integración tardía**: mocks desde el día 1 y contratos fijos. ✅ 1 → 2 integrado.
+* **Panel y pagos (P3) sin avances**: es el riesgo principal para la demo. Hay que confirmar quién
+  lo hace y repartir ayuda si hace falta. Los datos que necesita ya existen.
+* **Cambios de esquema que rompen a otros**: solo la Persona 1 migra, con aviso previo. ✅ Local y
+  nube coinciden (16 migraciones).
+* **Auditoría frágil**: es módulo opcional; si no alcanza, la demo se sostiene sin ella. ✅ Lista.
+* **Costos de API de modelos al sondear**: muestreo y pocas consultas; modo `simulado` para demos.
+* **n8n depende de una computadora prendida** (Docker local): para la demo, correr el workflow a mano.
 
-## Pendientes por definir en equipo
+## Pendientes del equipo
 
-- [ ] Quién es cada persona (asignar roles 2 a 4)
-- [ ] Fechas exactas de las semanas y de la exposición
-- [ ] Herramienta de comunicación y día de las sincronizaciones
+- [ ] Cambiar el correo de Ana a uno real antes de la demo
+- [ ] Fechas exactas de la exposición y del ensayo de la demo
 - [ ] Proteger la rama `main` en GitHub para que todo entre por PR

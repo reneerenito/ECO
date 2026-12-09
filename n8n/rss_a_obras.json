@@ -12,13 +12,13 @@
           ]
         }
       },
-      "id": "5c1f6a8e-0001-4c1a-9a01-000000000001",
+      "id": "bcbb590f-6e8a-411f-a49b-deb83080ae86",
       "name": "Cada 6 horas",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
         0,
-        0
+        128
       ]
     },
     {
@@ -28,20 +28,20 @@
             {
               "id": "a1",
               "name": "base_url",
-              "value": "https://TU-PROYECTO.supabase.co/functions/v1",
+              "value": "https://nezmzvsqlqgiecuhmpxn.supabase.co/functions/v1",
               "type": "string"
             }
           ]
         },
         "options": {}
       },
-      "id": "5c1f6a8e-0002-4c1a-9a01-000000000002",
+      "id": "7fb63653-619c-4285-b8a1-c4ef17e59853",
       "name": "Config",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        220,
-        0
+        224,
+        128
       ]
     },
     {
@@ -51,33 +51,32 @@
         "genericAuthType": "httpHeaderAuth",
         "options": {}
       },
-      "id": "5c1f6a8e-0003-4c1a-9a01-000000000003",
+      "id": "7f54a4b8-6cd2-4b4a-9eef-c5e4b915161a",
       "name": "Feeds de creadores",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        440,
-        0
+        448,
+        128
       ],
       "credentials": {
         "httpHeaderAuth": {
-          "id": "REEMPLAZAR",
-          "name": "ECO ingesta"
+          "id": "jVZlI8SYpeStffKe",
+          "name": "ECO · x-eco-ingesta-key"
         }
       }
     },
     {
       "parameters": {
-        "batchSize": 1,
         "options": {}
       },
-      "id": "5c1f6a8e-0004-4c1a-9a01-000000000004",
+      "id": "545c1a29-bb43-4bdc-9685-7bf4b3017f5b",
       "name": "Un creador a la vez",
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
       "position": [
-        660,
-        0
+        656,
+        128
       ]
     },
     {
@@ -85,16 +84,16 @@
         "url": "={{ $json.rss_url }}",
         "options": {}
       },
-      "id": "5c1f6a8e-0005-4c1a-9a01-000000000005",
+      "id": "f70a1add-eab7-4c5c-934b-fc3d6f671715",
       "name": "Leer RSS",
       "type": "n8n-nodes-base.rssFeedRead",
       "typeVersion": 1.1,
       "position": [
         880,
-        100
+        224
       ],
-      "onError": "continueRegularOutput",
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -108,8 +107,7 @@
         "options": {
           "batching": {
             "batch": {
-              "batchSize": 5,
-              "batchInterval": 1000
+              "batchSize": 5
             }
           },
           "response": {
@@ -119,18 +117,18 @@
           }
         }
       },
-      "id": "5c1f6a8e-0006-4c1a-9a01-000000000006",
+      "id": "e008dac6-1c1d-4fc6-ac30-334edf77604a",
       "name": "POST /obras",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1100,
-        100
+        1104,
+        224
       ],
       "credentials": {
         "httpHeaderAuth": {
-          "id": "REEMPLAZAR",
-          "name": "ECO ingesta"
+          "id": "jVZlI8SYpeStffKe",
+          "name": "ECO · x-eco-ingesta-key"
         }
       }
     },
@@ -148,23 +146,24 @@
           }
         }
       },
-      "id": "5c1f6a8e-0007-4c1a-9a01-000000000007",
+      "id": "ba33abfe-73d7-4c45-acff-a2be03bf5be7",
       "name": "Completar embeddings",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         880,
-        -120
+        0
       ],
       "executeOnce": true,
       "credentials": {
         "httpHeaderAuth": {
-          "id": "REEMPLAZAR",
-          "name": "ECO ingesta"
+          "id": "jVZlI8SYpeStffKe",
+          "name": "ECO · x-eco-ingesta-key"
         }
       }
     }
   ],
+  "pinData": {},
   "connections": {
     "Cada 6 horas": {
       "main": [
@@ -240,11 +239,16 @@
       ]
     }
   },
-  "pinData": {},
+  "active": false,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "binaryMode": "separate"
   },
+  "versionId": "fd2b7577-b951-4f20-979d-1292fefdd9ec",
   "meta": {
-    "templateCredsSetupCompleted": false
-  }
+    "instanceId": "3c86b7e41aa8752cc9eb9cc0c3e6491179e18ed52f1002441575083ad5cbb956"
+  },
+  "nodeGroups": [],
+  "id": "nYyJZXSBkzgCN1Ru",
+  "tags": []
 }
