@@ -61,6 +61,9 @@ registra en ECO → una app pregunta → ECO pide pago (402) → la app paga →
 - [x] Integración con la Persona 2: un artículo que entró por RSS se consulta con `/consulta`
       (402 → pago → respuesta con atribución)
 - [x] "Confirm email" activado en Auth (pedido por P4)
+- [x] Corrección del reporte de P3: `/obras` ya no deja obras en «procesando» (embeddings en
+      segundo plano, reindexar con pg_cron, reemplazo de registros fallidos, bloqueo de redes
+      sociales y video, `rss_url` solo http/https)
 - [ ] Opcional: probar `/obras` con un PDF o Word y con una URL
 
 ### Persona 2 · API de acceso y medidor
@@ -224,6 +227,12 @@ npx supabase functions serve --no-verify-jwt --env-file supabase/functions/.env
 * En las preguntas Yes/No, la opción marcada por defecto suele ser **No**: muévela con las flechas.
 * En Git Bash, los comandos de Docker con rutas llevan `MSYS_NO_PATHCONV=1` al inicio.
 
+**Diferencias entre local y nube (Auth):**
+* Local (`supabase/config.jsonc`): `site_url` es `http://127.0.0.1:3000` y la confirmación de correo
+  está **apagada**, así que un registro se enlaza con su creador al instante.
+* Nube: la confirmación de correo está **encendida**; el usuario se enlaza al creador solo después
+  de confirmar. Redirect URLs: `http://localhost:3000/**` y el dominio de Vercel del panel.
+
 ---
 
 ## Guía del módulo de la Persona 1 (ingesta)
@@ -244,8 +253,16 @@ Respuestas: `201` obra registrada · `409 obra_duplicada` · `400` datos inváli
 ```bash
 curl -X POST "$BASE/obras/reindexar?limite=10" -H "x-eco-ingesta-key: $SECRETO"
 ```
-No subir el límite: con 50 la función se queda sin recursos (`WorkerResourceExhausted`) cuando
-los textos son largos. Si quedan pendientes, se llama otra vez.
+Procesa hasta agotar su presupuesto de tiempo (`PRESUPUESTO_EMBEDDINGS_MS`, 700 ms por defecto) y
+guarda cada embedding en cuanto lo calcula, así nunca pierde trabajo. En la nube no hace falta
+llamarlo a mano: el trabajo de pg_cron `obras_reindexar` lo llama cada minuto mientras haya
+pendientes. Necesita dos secretos en Vault (una sola vez, en el SQL Editor):
+```sql
+select vault.create_secret('https://nezmzvsqlqgiecuhmpxn.supabase.co/functions/v1', 'eco_base_url');
+select vault.create_secret('<INGESTA_SECRET>', 'eco_ingesta_secret');
+```
+Si cambia el `INGESTA_SECRET`, también se actualiza en Vault:
+`select vault.update_secret((select id from vault.secrets where name = 'eco_ingesta_secret'), '<nuevo>');`
 
 ### Publicar cambios de la función o del esquema en la nube
 ```bash
@@ -304,8 +321,10 @@ se resuelve al ejecutar.
 * **Canarios**: la auditoría anexa una marca a un fragmento de la copia que sirve ECO, sin tocar el
   original ni su hash.
 * **Precios** en USD por consulta con 4 decimales (`0.0200`). Supuestos a validar.
-* **Embeddings en línea**: los primeros 20 fragmentos de cada obra se calculan al subirla; el resto
-  lo completa `/obras/reindexar` de 10 en 10.
+* **Embeddings después de responder**: `/obras` guarda la obra y sus fragmentos, la deja `lista` y
+  responde; los embeddings se calculan en segundo plano y lo pendiente lo termina `obras_reindexar`
+  (pg_cron). Antes se calculaban antes de responder y el límite de CPU dejaba obras atascadas en
+  «procesando» (reporte de P3, `docs/p3/reporte-p1-obras-procesando.md`).
 
 ---
 
