@@ -93,6 +93,44 @@ Mientras P1 lo corrige, el panel (`interpretarFalloIngesta`, `obraAtascada`):
 * muestra `obras.error` en las obras con error y marca como atascadas las que llevan más de 5 minutos en `procesando`;
 * advierte que el modo URL solo sirve para artículos públicos, porque `/obras` no ejecuta JavaScript.
 
+## Consultas e ingresos (Etapa 3)
+
+**Consultas** (`/panel/consultas`): historial paginado (25 por página, `range` + `count`) con filtros
+por obra y resultado, validados contra listas cerradas (`lib/consultas.ts`). Solo lee
+`COLUMNAS_CONSULTAS`: nunca la pregunta, el comprador ni la llave (decisión de P2).
+
+| `resultado` / `pagada` | Se muestra como | ¿Es ingreso? |
+|---|---|---|
+| `respondida` + `pagada = true` | Cobrada | Sí |
+| `respondida` + `pagada = false` | Libre | No |
+| `pago_requerido` | Pago requerido (precio tachado) | No: la IA no pagó |
+| `prohibida` / `error` | Bloqueada / Error | No |
+
+**Ingresos** (`/panel/ingresos`, `lib/ingresos.ts`):
+* **Regla de ingreso** (confirmada por P2): `resultado = 'respondida' AND pagada = true`, sumando `costo`.
+* **Dinero en enteros** de diezmilésimas de USD (`0.02` → `200`): `costo` es `numeric(10,4)`, así que
+  las sumas son exactas. La comisión es `round(total × pct / 100, 4)` con aritmética entera, el mismo
+  redondeo que hará SQL en el reparto (Etapa 4); `neto = total − comisión`.
+* **Meses** en `America/Mexico_City` (decisión provisional del equipo). Sin horario de verano desde
+  2022: desfase fijo −06:00.
+* Cada mes se muestra **liquidado** (montos de su fila en `pagos`) o **estimado** (calculado desde
+  `consultas`). La comisión estimada es la de la última liquidación o 15 (el valor por defecto de `pagos.comision_pct`).
+* Las consultas cobradas se leen en páginas de 1000 (límite `max_rows` de PostgREST).
+
+Probar en local con datos vivos (`/consulta` de P2; en local la pasarela exige un JWT, así que se
+agrega la llave **anon** pública):
+
+```bash
+eval "$(npx supabase status -o env | grep ^ANON_KEY=)"
+curl -X POST http://127.0.0.1:54321/functions/v1/consulta \
+  -H "x-api-key: eco_test_demo_0000000000000000" -H "Authorization: Bearer $ANON_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"pregunta":"…","aceptar_pago":true,"precio_maximo":1}'
+```
+
+Ojo: las obras del seed no tienen embeddings en local, así que `/consulta` no las encuentra. Usa una
+obra registrada desde el panel (corta, ver «Fallos de `/obras`»).
+
 ## Reglas de seguridad del panel
 
 * Solo la llave **publishable**. En `web/` nunca van `service_role`/secret ni `INGESTA_SECRET`.
@@ -110,13 +148,14 @@ web/
 │   ├── auth/acciones.ts      Server Actions: registrar, ingresar, salir
 │   ├── auth/confirmar/       callback del correo
 │   ├── ingresar/ registro/   formularios (Client Components con useActionState)
-│   └── panel/                layout protegido, resumen, obras (lista, nueva, [id]) y perfil
+│   └── panel/                layout protegido, resumen, obras, perfil, consultas e ingresos
 ├── components/               Campo, Aviso, EnConstruccion
 └── lib/
     ├── supabase/             clientes navegador/servidor, entorno y sesión del proxy
     ├── titular.ts            obtenerTitular()
     ├── columnas.ts           columnas permitidas por tabla
     ├── obras.ts perfil.ts ingesta.ts       reglas de negocio de obras, perfil y /obras
+    ├── consultas.ts ingresos.ts            historial, regla de ingreso, comisión y meses
     ├── errores-bd.ts formato.ts            mensajes de error y formato es-MX
     ├── rutas.ts errores.ts validacion.ts   funciones puras (con pruebas *.test.ts)
 ```
@@ -127,6 +166,6 @@ web/
 |---|---|---|
 | 1 | Next.js + Auth + estructura del panel | ✅ |
 | 2 | Obras, reglas y perfil | ✅ |
-| 3 | Consultas e ingresos | ⬜ |
+| 3 | Consultas e ingresos | ✅ |
 | 4 | Reparto de pagos (migración SQL + pg_cron, PR a P1) | ⬜ |
 | 5 | Auditoría (P4) | ⬜ |

@@ -20,6 +20,9 @@ export const COLUMNAS_OBRAS =
 export const COLUMNAS_CONSULTAS =
   "id, solicitud_id, obra_id, resultado, costo, pagada, creado_en, obras(titulo)" as const;
 
+/** Lo mínimo para sumar ingresos por mes (sin pregunta ni datos del comprador). */
+export const COLUMNAS_CONSULTAS_INGRESOS = "resultado, pagada, costo, creado_en" as const;
+
 export const COLUMNAS_PAGOS =
   "id, periodo_inicio, periodo_fin, num_consultas, total_cobrado, comision_pct, comision, monto_creador, estado, referencia_externa, creado_en" as const;
 
