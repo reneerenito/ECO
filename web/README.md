@@ -167,5 +167,5 @@ web/
 | 1 | Next.js + Auth + estructura del panel | ✅ |
 | 2 | Obras, reglas y perfil | ✅ |
 | 3 | Consultas e ingresos | ✅ |
-| 4 | Reparto de pagos (migración SQL + pg_cron, PR a P1) | ⬜ |
+| 4 | Reparto de pagos (migración SQL + pg_cron, PR a P1): ver [`docs/p3/pagos-reparto.md`](../docs/p3/pagos-reparto.md) | ✅ local · ⏳ revisión de P1 |
 | 5 | Auditoría (P4) | ⬜ |
