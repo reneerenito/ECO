@@ -60,6 +60,39 @@ Correos de la base local (confirmación, enlace mágico): Mailpit en http://127.
 navegador. Resultados posibles: `sin_sesion`, `sin_titular` (cuenta sin fila de creador) u `ok`.
 `requerirTitular()` es la variante que usan las páginas que necesitan al titular, sí o sí.
 
+## Obras y perfil (Etapa 2)
+
+| Acción | Cómo se hace | Quién garantiza la seguridad |
+|---|---|---|
+| Ver obras | `select` con `COLUMNAS_OBRAS` | RLS "creador ve sus obras" |
+| Registrar obra | El **navegador** llama a `POST /functions/v1/obras` con `supabase.functions.invoke` (JWT del creador). Archivo (multipart, ≤ 20 MB), texto o URL. Nunca envía `creador_id`. | `/obras` (P1) toma el creador de la sesión; calcula hash, sello y fragmentos |
+| Editar título, regla, precio, tema e idioma | Server Action `guardarObra` → `update` con la sesión | RLS + `grant update (titulo, regla, precio_por_consulta, tema, idioma, estado)` + check `obra_de_pago_con_precio` |
+| Retirar / volver a publicar | Server Action `cambiarEstado` | Trigger `obras_transiciones_estado` (P1): solo `lista ↔ retirada` |
+| Editar perfil | Server Action `guardarPerfil`; el id sale de `obtenerTitular()` | RLS + `grant update (nombre, bio, rss_url, regla_por_defecto, precio_por_defecto)` |
+
+Por qué el archivo no pasa por el servidor de Next: las Server Actions aceptan por defecto cuerpos de
+1 MB, y reenviar 20 MB solo duplicaría el tráfico. La Edge Function ya autentica y valida.
+
+Reglas de precio (iguales a `/obras`): una obra `de_pago` necesita precio > 0; `libre` y `prohibido`
+se guardan con precio 0. Hasta 4 decimales (`numeric(10,4)`). En el perfil, si la regla por defecto es
+`de_pago`, el precio por defecto debe ser > 0; si no, las obras que entren por RSS fallarían en `/obras`.
+
+Los formularios de edición usan `useAccionFormulario` (`components/usar-accion.ts`), que envía a la
+Server Action sin que React 19 reinicie el formulario: si hay un error, no se pierde lo escrito.
+
+### Fallos de `/obras` (problema conocido de P1)
+
+`/obras` guarda la obra en `procesando` **antes** de calcular los embeddings. Con 2 o más fragmentos
+(~1 KB de texto), la función supera su límite de CPU y el runtime la corta: el panel recibe un 5xx
+genérico y la obra se queda en `procesando` para siempre. Causa, reproducción y arreglos propuestos:
+[`docs/p3/reporte-p1-obras-procesando.md`](../docs/p3/reporte-p1-obras-procesando.md).
+
+Mientras P1 lo corrige, el panel (`interpretarFalloIngesta`, `obraAtascada`):
+* ante un 5xx sin formato de ECO, avisa que la obra pudo quedar registrada y pide no volver a subirla;
+* enlaza a la obra existente cuando sale `obra_duplicada`;
+* muestra `obras.error` en las obras con error y marca como atascadas las que llevan más de 5 minutos en `procesando`;
+* advierte que el modo URL solo sirve para artículos públicos, porque `/obras` no ejecuta JavaScript.
+
 ## Reglas de seguridad del panel
 
 * Solo la llave **publishable**. En `web/` nunca van `service_role`/secret ni `INGESTA_SECRET`.
@@ -77,12 +110,14 @@ web/
 │   ├── auth/acciones.ts      Server Actions: registrar, ingresar, salir
 │   ├── auth/confirmar/       callback del correo
 │   ├── ingresar/ registro/   formularios (Client Components con useActionState)
-│   └── panel/                layout protegido, resumen y secciones (en construcción)
+│   └── panel/                layout protegido, resumen, obras (lista, nueva, [id]) y perfil
 ├── components/               Campo, Aviso, EnConstruccion
 └── lib/
     ├── supabase/             clientes navegador/servidor, entorno y sesión del proxy
     ├── titular.ts            obtenerTitular()
     ├── columnas.ts           columnas permitidas por tabla
+    ├── obras.ts perfil.ts ingesta.ts       reglas de negocio de obras, perfil y /obras
+    ├── errores-bd.ts formato.ts            mensajes de error y formato es-MX
     ├── rutas.ts errores.ts validacion.ts   funciones puras (con pruebas *.test.ts)
 ```
 
@@ -91,7 +126,7 @@ web/
 | Etapa | Contenido | Estado |
 |---|---|---|
 | 1 | Next.js + Auth + estructura del panel | ✅ |
-| 2 | Obras, reglas y perfil | ⬜ |
+| 2 | Obras, reglas y perfil | ✅ |
 | 3 | Consultas e ingresos | ⬜ |
 | 4 | Reparto de pagos (migración SQL + pg_cron, PR a P1) | ⬜ |
 | 5 | Auditoría (P4) | ⬜ |

@@ -15,7 +15,7 @@ export const COLUMNAS_PERFIL =
   "id, nombre, email, bio, rss_url, regla_por_defecto, precio_por_defecto, verificado" as const;
 
 export const COLUMNAS_OBRAS =
-  "id, titulo, tipo, origen, url_origen, regla, precio_por_consulta, idioma, tema, estado, num_fragmentos, hash_sha256, sellado_en, publicado_en, creado_en" as const;
+  "id, titulo, tipo, origen, url_origen, regla, precio_por_consulta, idioma, tema, estado, error, num_fragmentos, hash_sha256, sellado_en, publicado_en, creado_en" as const;
 
 export const COLUMNAS_CONSULTAS =
   "id, solicitud_id, obra_id, resultado, costo, pagada, creado_en, obras(titulo)" as const;

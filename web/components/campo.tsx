@@ -6,6 +6,10 @@ export function Campo(props: {
   autoComplete?: string;
   valorInicial?: string;
   error?: string;
+  requerido?: boolean;
+  deshabilitado?: boolean;
+  inputMode?: "decimal" | "url" | "email" | "text";
+  ayuda?: string;
 }) {
   const idError = `${props.nombre}-error`;
   return (
@@ -18,9 +22,12 @@ export function Campo(props: {
         defaultValue={props.valorInicial}
         aria-invalid={Boolean(props.error)}
         aria-describedby={props.error ? idError : undefined}
-        className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/20 aria-invalid:border-red-600"
-        required
+        className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/20 disabled:bg-zinc-100 disabled:text-zinc-500 aria-invalid:border-red-600"
+        required={props.requerido ?? true}
+        disabled={props.deshabilitado}
+        inputMode={props.inputMode}
       />
+      {props.ayuda && !props.error && <span className="text-zinc-500">{props.ayuda}</span>}
       {props.error && (
         <span id={idError} className="text-red-700">
           {props.error}
@@ -28,6 +35,20 @@ export function Campo(props: {
       )}
     </label>
   );
+}
+
+export const CLASE_ENTRADA =
+  "rounded-md border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/20 disabled:bg-zinc-100 disabled:text-zinc-500 aria-invalid:border-red-600";
+
+export const CLASE_BOTON =
+  "rounded-md bg-emerald-700 px-4 py-2 font-medium text-white hover:bg-emerald-800 disabled:opacity-60";
+
+export function MensajeCampo({ id, error }: { id: string; error?: string }) {
+  return error ? (
+    <span id={id} className="text-red-700">
+      {error}
+    </span>
+  ) : null;
 }
 
 export function Aviso({ tipo, children }: { tipo: "error" | "info" | "exito"; children: React.ReactNode }) {
