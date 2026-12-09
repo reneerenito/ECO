@@ -2,6 +2,8 @@
 
 Next.js 16 (App Router, TypeScript, Tailwind) + Supabase Auth con `@supabase/ssr`.
 
+Visión general del módulo, recorrido de demo, despliegue y seguridad: [`docs/p3/README.md`](../docs/p3/README.md).
+
 ## Cómo correrlo en local
 
 ```bash
@@ -24,6 +26,17 @@ npm run dev -- -H 127.0.0.1      # abrir http://127.0.0.1:3000
 > Contra la nube, P1 configura las Redirect URLs con `http://localhost:3000`.
 
 Correos de la base local (confirmación, enlace mágico): Mailpit en http://127.0.0.1:54324.
+
+Para la sección Auditoría, además, las funciones con las variables de desarrollo de P4
+(`docs/auditoria/como-correr-y-probar.md` §2):
+`npx supabase functions serve --no-verify-jwt --env-file supabase/functions/.env` (desde la raíz).
+
+Node: Next 16 pide 20.9 o más. supabase-js ya avisa que dejará Node 20; conviene Node 22 (el que usa el CI de auditoría).
+
+## Despliegue (Vercel)
+
+Root Directory `web`; variables `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+(nada más). P1 agrega `https://<dominio>/**` a las Redirect URLs de Auth. Detalle en `docs/p3/README.md` §4.
 
 ## Comandos
 
@@ -199,3 +212,4 @@ web/
 | 3 | Consultas e ingresos | ✅ |
 | 4 | Reparto de pagos (migración SQL + pg_cron, PR a P1): ver [`docs/p3/pagos-reparto.md`](../docs/p3/pagos-reparto.md) | ✅ local · ⏳ revisión de P1 |
 | 5 | Auditoría (P4) | ✅ |
+| 6 | Documentación ([`docs/p3/README.md`](../docs/p3/README.md)) | ✅ |
