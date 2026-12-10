@@ -1,17 +1,21 @@
 import { Aviso } from "@/components/campo";
-import { COLUMNAS_CONSULTAS_INGRESOS, COLUMNAS_PAGOS } from "@/lib/columnas";
+import { EncabezadoPagina } from "@/components/ui/encabezado-pagina";
+import { Insignia, type TonoInsignia } from "@/components/ui/insignia";
+import { CLASE_FILA, CabeceraTabla, Tabla, Td, Th } from "@/components/ui/tabla";
+import { TarjetaDato } from "@/components/ui/tarjeta-dato";
+import { IconoSiguiente } from "@/components/ui/iconos";
+import { COLUMNAS_PAGOS } from "@/lib/columnas";
 import { formatearDinero, formatearFecha } from "@/lib/formato";
 import {
-  aUsd, claveMes, inicioMes, mesAnterior, mesSiguiente, nombreMes, resumenMensual, type FilaConsultaIngreso,
-  type FilaPago,
+  aUsd, claveMes, inicioMes, mesAnterior, mesSiguiente, nombreMes, resumenMensual, type FilaPago,
 } from "@/lib/ingresos";
 import { crearClienteServidor } from "@/lib/supabase/servidor";
 import { requerirTitular } from "@/lib/titular";
+import { consultasCobradas } from "./datos";
 
 export const metadata = { title: "Ingresos · ECO" };
 
 const MESES_HISTORIAL = 12;
-const PAGINA_POSTGREST = 1000; // max_rows de supabase/config.jsonc
 
 interface Pago extends FilaPago {
   id: string;
@@ -19,42 +23,11 @@ interface Pago extends FilaPago {
   creado_en: string;
 }
 
-const ESTADO_PAGO: Record<string, { etiqueta: string; clase: string }> = {
-  pendiente: { etiqueta: "Pendiente de pago", clase: "bg-amber-100 text-amber-900" },
-  pagado: { etiqueta: "Pagado", clase: "bg-emerald-100 text-emerald-900" },
-  cancelado: { etiqueta: "Cancelado", clase: "bg-zinc-200 text-zinc-700" },
+const ESTADO_PAGO: Record<string, { etiqueta: string; tono: TonoInsignia }> = {
+  pendiente: { etiqueta: "Pendiente de pago", tono: "ambar" },
+  pagado: { etiqueta: "Pagado", tono: "verde" },
+  cancelado: { etiqueta: "Cancelado", tono: "gris" },
 };
-
-type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
-
-/** Lee las consultas cobradas desde `desde`, en páginas de 1000 (límite de PostgREST). */
-async function consultasCobradas(supabase: Cliente, desde: string): Promise<FilaConsultaIngreso[] | null> {
-  const filas: FilaConsultaIngreso[] = [];
-  for (let inicio = 0; ; inicio += PAGINA_POSTGREST) {
-    const { data, error } = await supabase
-      .from("consultas")
-      .select(COLUMNAS_CONSULTAS_INGRESOS)
-      .eq("resultado", "respondida")
-      .eq("pagada", true)
-      .gte("creado_en", desde)
-      .order("id")
-      .range(inicio, inicio + PAGINA_POSTGREST - 1)
-      .returns<FilaConsultaIngreso[]>();
-    if (error) return null;
-    filas.push(...(data ?? []));
-    if (!data || data.length < PAGINA_POSTGREST) return filas;
-  }
-}
-
-function Tarjeta({ titulo, valor, nota }: { titulo: string; valor: string; nota?: string }) {
-  return (
-    <div className="rounded-lg border border-zinc-200 bg-white p-4">
-      <p className="text-sm text-zinc-600">{titulo}</p>
-      <p className="text-2xl font-bold tabular-nums">{valor}</p>
-      {nota && <p className="text-xs text-zinc-500">{nota}</p>}
-    </div>
-  );
-}
 
 export default async function PaginaIngresos() {
   await requerirTitular();
@@ -78,114 +51,116 @@ export default async function PaginaIngresos() {
   const actual = meses.find((m) => m.mes === mesActual)!;
   const diaLiquidacion = `1 de ${nombreMes(mesSiguiente(mesActual)).toLowerCase()}`;
 
-  return (
-    <section className="flex flex-col gap-8">
-      <div>
-        <h1 className="text-2xl font-bold">Ingresos</h1>
-        <p className="text-zinc-600">Lo que cobraron tus obras, la comisión de ECO y lo que recibes tú.</p>
-      </div>
 
-      <div className="flex flex-col gap-3">
-        <h2 className="font-semibold">
-          {nombreMes(mesActual)} <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Estimado</span>
+  return (
+    <section className="flex flex-col gap-10">
+      <EncabezadoPagina titulo="Ingresos" descripcion="Lo que cobraron tus obras, la comisión de ECO y lo que recibes tú." />
+
+      <section aria-labelledby="mes-actual" className="flex flex-col gap-3">
+        <h2 id="mes-actual" className="flex items-center gap-2 font-semibold">
+          {nombreMes(mesActual)} <Insignia tono="ambar">Estimado</Insignia>
         </h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Tarjeta titulo="Consultas cobradas" valor={String(actual.consultasCobradas)} />
-          <Tarjeta titulo="Cobrado a las IA" valor={formatearDinero(aUsd(actual.reparto.total))} />
-          <Tarjeta titulo={`Comisión de ECO (${actual.comisionPct}%)`} valor={`− ${formatearDinero(aUsd(actual.reparto.comision))}`} />
-          <Tarjeta titulo="Tu ingreso" valor={formatearDinero(aUsd(actual.reparto.neto))} nota={`Se liquida el ${diaLiquidacion}.`} />
+          <TarjetaDato titulo="Consultas cobradas" valor={String(actual.consultasCobradas)} />
+          <TarjetaDato titulo="Cobrado a las IA" valor={formatearDinero(aUsd(actual.reparto.total))} />
+          <TarjetaDato titulo={`Comisión de ECO (${actual.comisionPct}%)`} valor={`− ${formatearDinero(aUsd(actual.reparto.comision))}`} />
+          <TarjetaDato
+            titulo="Tu ingreso"
+            valor={formatearDinero(aUsd(actual.reparto.neto))}
+            nota={`Se liquida el ${diaLiquidacion}.`}
+            destacado
+          />
         </div>
-      </div>
+      </section>
 
-      <div className="flex flex-col gap-3">
-        <h2 className="font-semibold">Por mes</h2>
-        <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
-              <tr>
-                <th className="px-4 py-2 font-medium">Mes</th>
-                <th className="px-4 py-2 text-right font-medium">Consultas cobradas</th>
-                <th className="px-4 py-2 text-right font-medium">Cobrado</th>
-                <th className="px-4 py-2 text-right font-medium">Comisión ECO</th>
-                <th className="px-4 py-2 text-right font-medium">Tu ingreso</th>
-                <th className="px-4 py-2 font-medium">Estado</th>
+      <section aria-labelledby="por-mes" className="flex flex-col gap-3">
+        <h2 id="por-mes" className="font-semibold">Por mes</h2>
+        <Tabla etiqueta="Ingresos por mes">
+          <CabeceraTabla>
+            <tr>
+              <Th>Mes</Th>
+              <Th numerico>Consultas cobradas</Th>
+              <Th numerico>Cobrado</Th>
+              <Th numerico>Comisión ECO</Th>
+              <Th numerico>Tu ingreso</Th>
+              <Th>Estado</Th>
+            </tr>
+          </CabeceraTabla>
+          <tbody>
+            {meses.map((m) => (
+              <tr key={m.mes} className={CLASE_FILA}>
+                <Td className="whitespace-nowrap font-medium">{nombreMes(m.mes)}</Td>
+                <Td numerico>{m.consultasCobradas}</Td>
+                <Td numerico>{formatearDinero(aUsd(m.reparto.total))}</Td>
+                <Td numerico className="whitespace-nowrap">
+                  {formatearDinero(aUsd(m.reparto.comision))} <span className="text-xs text-apagado">({m.comisionPct}%)</span>
+                </Td>
+                <Td numerico className="font-semibold">{formatearDinero(aUsd(m.reparto.neto))}</Td>
+                <Td>
+                  {m.tipo === "liquidado" ? (
+                    <Insignia tono={ESTADO_PAGO[m.estadoPago ?? ""]?.tono ?? "gris"}>
+                      Liquidado · {ESTADO_PAGO[m.estadoPago ?? ""]?.etiqueta ?? m.estadoPago}
+                    </Insignia>
+                  ) : (
+                    <Insignia tono="ambar">
+                      {m.mes === mesActual ? "En curso (estimado)" : "Por liquidar (estimado)"}
+                    </Insignia>
+                  )}
+                </Td>
               </tr>
-            </thead>
+            ))}
+          </tbody>
+        </Tabla>
+      </section>
+
+      <section aria-labelledby="liquidaciones" className="flex flex-col gap-3">
+        <h2 id="liquidaciones" className="font-semibold">Historial de liquidaciones</h2>
+        {pagos && pagos.length > 0 ? (
+          <Tabla etiqueta="Historial de liquidaciones">
+            <CabeceraTabla>
+              <tr>
+                <Th>Periodo</Th>
+                <Th numerico>Consultas</Th>
+                <Th numerico>Cobrado</Th>
+                <Th numerico>Comisión</Th>
+                <Th numerico>Tu ingreso</Th>
+                <Th>Estado</Th>
+                <Th>Referencia</Th>
+              </tr>
+            </CabeceraTabla>
             <tbody>
-              {meses.map((m) => (
-                <tr key={m.mes} className="border-b border-zinc-100 last:border-0">
-                  <td className="px-4 py-2">{nombreMes(m.mes)}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{m.consultasCobradas}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{formatearDinero(aUsd(m.reparto.total))}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">
-                    {formatearDinero(aUsd(m.reparto.comision))} <span className="text-xs text-zinc-500">({m.comisionPct}%)</span>
-                  </td>
-                  <td className="px-4 py-2 text-right font-medium tabular-nums">{formatearDinero(aUsd(m.reparto.neto))}</td>
-                  <td className="px-4 py-2">
-                    {m.tipo === "liquidado" ? (
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ESTADO_PAGO[m.estadoPago ?? ""]?.clase ?? ""}`}>
-                        Liquidado · {ESTADO_PAGO[m.estadoPago ?? ""]?.etiqueta ?? m.estadoPago}
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
-                        {m.mes === mesActual ? "En curso (estimado)" : "Por liquidar (estimado)"}
-                      </span>
-                    )}
-                  </td>
+              {pagos.map((p) => (
+                <tr key={p.id} className={CLASE_FILA}>
+                  <Td className="whitespace-nowrap">
+                    {formatearFecha(`${p.periodo_inicio}T12:00:00Z`)} – {formatearFecha(`${p.periodo_fin}T12:00:00Z`)}
+                  </Td>
+                  <Td numerico>{p.num_consultas}</Td>
+                  <Td numerico>{formatearDinero(p.total_cobrado)}</Td>
+                  <Td numerico className="whitespace-nowrap">
+                    {formatearDinero(p.comision)} <span className="text-xs text-apagado">({Number(p.comision_pct)}%)</span>
+                  </Td>
+                  <Td numerico className="font-semibold">{formatearDinero(p.monto_creador)}</Td>
+                  <Td>
+                    <Insignia tono={ESTADO_PAGO[p.estado]?.tono ?? "gris"}>
+                      {ESTADO_PAGO[p.estado]?.etiqueta ?? p.estado}
+                    </Insignia>
+                  </Td>
+                  <Td className="font-mono text-xs text-apagado">{p.referencia_externa ?? "—"}</Td>
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3">
-        <h2 className="font-semibold">Historial de liquidaciones</h2>
-        {pagos && pagos.length > 0 ? (
-          <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
-                <tr>
-                  <th className="px-4 py-2 font-medium">Periodo</th>
-                  <th className="px-4 py-2 text-right font-medium">Consultas</th>
-                  <th className="px-4 py-2 text-right font-medium">Cobrado</th>
-                  <th className="px-4 py-2 text-right font-medium">Comisión</th>
-                  <th className="px-4 py-2 text-right font-medium">Tu ingreso</th>
-                  <th className="px-4 py-2 font-medium">Estado</th>
-                  <th className="px-4 py-2 font-medium">Referencia</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pagos.map((p) => (
-                  <tr key={p.id} className="border-b border-zinc-100 last:border-0">
-                    <td className="whitespace-nowrap px-4 py-2">
-                      {formatearFecha(`${p.periodo_inicio}T12:00:00Z`)} – {formatearFecha(`${p.periodo_fin}T12:00:00Z`)}
-                    </td>
-                    <td className="px-4 py-2 text-right tabular-nums">{p.num_consultas}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{formatearDinero(p.total_cobrado)}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">
-                      {formatearDinero(p.comision)} <span className="text-xs text-zinc-500">({Number(p.comision_pct)}%)</span>
-                    </td>
-                    <td className="px-4 py-2 text-right font-medium tabular-nums">{formatearDinero(p.monto_creador)}</td>
-                    <td className="px-4 py-2">
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ESTADO_PAGO[p.estado]?.clase ?? ""}`}>
-                        {ESTADO_PAGO[p.estado]?.etiqueta ?? p.estado}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2 font-mono text-xs text-zinc-600">{p.referencia_externa ?? "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          </Tabla>
         ) : (
           <Aviso tipo="info">Todavía no tienes liquidaciones. La primera se genera al cerrar el mes en que cobres tu primera consulta.</Aviso>
         )}
-      </div>
+      </section>
 
-      <details className="rounded-lg border border-zinc-200 bg-white p-4 text-sm">
-        <summary className="cursor-pointer font-medium">¿Cómo se calcula?</summary>
-        <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-zinc-700">
+      <details className="group rounded-panel border border-linea bg-superficie text-sm">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 font-semibold [&::-webkit-details-marker]:hidden">
+          ¿Cómo se calcula?
+          <IconoSiguiente className="size-5 shrink-0 text-apagado transition-transform duration-200 group-open:rotate-90" />
+        </summary>
+        <ul className="flex list-disc flex-col gap-2 border-t border-linea px-5 py-4 pl-10 text-apagado marker:text-sello">
           <li>Solo cuentan las consultas en que la IA aceptó pagar y recibió tu obra. Un «pago requerido» que no se pagó no suma.</li>
           <li>Cada obra usada en una consulta se cobra a su propio precio, así que recibes en proporción al uso de tus obras.</li>
           <li>ECO retiene una comisión ({actual.comisionPct}% hoy) y el resto es tuyo. El porcentaje aplicado queda guardado en cada liquidación.</li>

@@ -1,7 +1,9 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { useAccionFormulario } from "@/components/usar-accion";
 import { Aviso, CLASE_BOTON, Campo } from "@/components/campo";
+import { claseBoton } from "@/components/ui/boton";
+import { DialogoConfirmacion } from "@/components/ui/dialogo-confirmacion";
 import { SelectorRegla } from "@/components/selector-regla";
 import type { Obra } from "@/lib/obras";
 import { cambiarEstado, guardarObra, type EstadoAccion } from "../acciones";
@@ -10,7 +12,7 @@ export function FormularioObra({ obra, editable }: { obra: Obra; editable: boole
   const [estado, alEnviar, enviando] = useAccionFormulario<EstadoAccion>(guardarObra, {});
   const precio = Number(obra.precio_por_consulta) > 0 ? String(Number(obra.precio_por_consulta)) : "";
   return (
-    <form onSubmit={alEnviar} className="flex flex-col gap-4" noValidate>
+    <form onSubmit={alEnviar} className="flex flex-col gap-5" noValidate>
       {estado.error && <Aviso tipo="error">{estado.error}</Aviso>}
       {estado.ok && <Aviso tipo="exito">{estado.mensaje}</Aviso>}
       <input type="hidden" name="id" value={obra.id} />
@@ -37,15 +39,23 @@ export function FormularioObra({ obra, editable }: { obra: Obra; editable: boole
 
 export function BotonEstado({ id, nueva, etiqueta }: { id: string; nueva: string; etiqueta: string }) {
   const [estado, accion, enviando] = useActionState<EstadoAccion, FormData>(cambiarEstado, {});
+  // Retirar pide confirmación con el diálogo de ECO (antes window.confirm). El envío se detiene,
+  // se abre el diálogo y, si la persona confirma, se vuelve a enviar el mismo formulario.
+  const formulario = useRef<HTMLFormElement>(null);
+  const confirmado = useRef(false);
+  const [preguntando, setPreguntando] = useState(false);
   return (
     <form
+      ref={formulario}
       action={accion}
       onSubmit={(e) => {
-        if (nueva === "retirada" && !window.confirm("¿Retirar esta obra? Ninguna IA podrá consultarla hasta que la vuelvas a publicar.")) {
+        if (nueva === "retirada" && !confirmado.current) {
           e.preventDefault();
+          setPreguntando(true);
         }
+        confirmado.current = false;
       }}
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-3"
     >
       {estado.error && <Aviso tipo="error">{estado.error}</Aviso>}
       {estado.ok && <Aviso tipo="exito">{estado.mensaje}</Aviso>}
@@ -54,14 +64,23 @@ export function BotonEstado({ id, nueva, etiqueta }: { id: string; nueva: string
       <button
         type="submit"
         disabled={enviando}
-        className={
-          nueva === "retirada"
-            ? "rounded-md border border-red-300 px-4 py-2 font-medium text-red-800 hover:bg-red-50 disabled:opacity-60"
-            : CLASE_BOTON
-        }
+        className={`${nueva === "retirada" ? claseBoton("peligro") : CLASE_BOTON} w-full sm:w-auto lg:w-full`}
       >
         {enviando ? "Guardando…" : etiqueta}
       </button>
+      <DialogoConfirmacion
+        abierto={preguntando}
+        peligro
+        titulo="¿Retirar esta obra?"
+        descripcion="Ninguna IA podrá consultarla hasta que la vuelvas a publicar."
+        confirmar="Sí, retirar obra"
+        onCancelar={() => setPreguntando(false)}
+        onConfirmar={() => {
+          setPreguntando(false);
+          confirmado.current = true;
+          formulario.current?.requestSubmit();
+        }}
+      />
     </form>
   );
 }
