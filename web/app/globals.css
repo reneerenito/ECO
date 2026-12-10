@@ -1,1 +1,204 @@
 @import "tailwindcss";
+
+/*
+ * Sistema visual de ECO: «Sello y eco».
+ * Los tokens se exponen como utilidades de Tailwind (bg-papel, text-tinta, border-linea,
+ * bg-sello, text-apagado, text-libre, bg-peligro/10, rounded-panel, font-mono…).
+ * Contrastes comprobados (WCAG AA): ver .claude/skills/eco-ui o web/README.md.
+ */
+@theme {
+  /* Base */
+  --color-papel: #f5f6f4;
+  --color-superficie: #ffffff;
+  --color-tinta: #14201d;
+  --color-linea: #d9ded9;
+  --color-apagado: #5b6863;
+
+  /* Principal */
+  --color-sello: #0e6b52;
+  --color-sello-hondo: #0a5340;
+  /* Sello sobre fondo tinta (barra lateral): contraste 8.1 */
+  --color-sello-claro: #5fc7a5;
+
+  /* Semánticos: cada uno significa siempre lo mismo */
+  --color-libre: #1f5fa8;
+  --color-alerta: #a15c07;
+  --color-peligro: #b42318;
+
+  /* Barra lateral (sobre tinta) */
+  --color-tinta-suave: #9aa8a3;
+  --color-tinta-elevada: #1e2d29;
+
+  /* Forma */
+  --radius-control: 6px;
+  --radius-panel: 10px;
+}
+
+/* Las fuentes las define next/font en app/layout.tsx (variables --font-ui y --font-datos). */
+@theme inline {
+  --font-sans: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-datos), ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--color-sello) 18%, transparent);
+  }
+
+  /* Foco visible y consistente en todo control interactivo. */
+  :focus-visible {
+    outline: 2px solid var(--color-sello);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Entrada del menú móvil (panel lateral). Se anula con prefers-reduced-motion (ver arriba). */
+@keyframes entrar-menu {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/*
+ * Entrada del Resumen: el único momento animado del panel. El punto aparece y los arcos se encienden
+ * uno tras otro, como un eco; después el saludo. Corre una vez y respeta prefers-reduced-motion.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .ondas-entrada > * {
+    animation: eco-entrada 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .ondas-entrada > :nth-child(2) {
+    animation-delay: 120ms;
+  }
+  .ondas-entrada > :nth-child(3) {
+    animation-delay: 240ms;
+  }
+  .ondas-entrada > :nth-child(4) {
+    animation-delay: 360ms;
+  }
+  .entrada-suave {
+    animation: entrada-suave 420ms ease-out 200ms both;
+  }
+}
+
+@keyframes eco-entrada {
+  from {
+    opacity: 0;
+    transform: translateX(-3px);
+  }
+}
+
+@keyframes entrada-suave {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/*
+ * Movimiento de las superficies de marca (inicio, acceso, cabecera del Resumen).
+ * Título palabra por palabra y líneas guía tenues de fondo. Todo se anula con «reducir movimiento».
+ */
+.revelar-palabra {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .revelar-palabra {
+    animation: revelar-palabra 640ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+}
+
+@keyframes revelar-palabra {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(0.35em);
+  }
+}
+
+/* Líneas horizontales muy tenues que se desvanecen hacia los bordes (fondo del inicio). */
+.lineas-guia {
+  /* Una línea de 1 px al inicio de cada mosaico de 1/8 de alto: nítida en todos los navegadores. */
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--color-tinta) 8%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 100% 12.5%;
+  mask-image: radial-gradient(ellipse at 60% 45%, black 30%, transparent 78%);
+}
+
+/*
+ * El semáforo (fondo del inicio): tres luces difusas con los colores de las reglas que respiran
+ * despacio y desfasadas. Las más intensas van detrás de la huella (derecha) y de las esquinas, no detrás
+ * del párrafo gris de la izquierda, para que conserve contraste AA.
+ */
+.semaforo > span {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+}
+.semaforo-libre {
+  width: 34vmax;
+  height: 34vmax;
+  top: -12vmax;
+  right: 18%;
+  background: var(--color-libre);
+  opacity: 0.22;
+}
+.semaforo-pago {
+  width: 40vmax;
+  height: 40vmax;
+  top: 14%;
+  right: -10vmax;
+  background: var(--color-sello);
+  opacity: 0.28;
+}
+.semaforo-prohibida {
+  width: 32vmax;
+  height: 32vmax;
+  bottom: -14vmax;
+  left: -8vmax;
+  background: var(--color-peligro);
+  opacity: 0.16;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .semaforo-libre {
+    animation: respirar 14s ease-in-out infinite alternate;
+  }
+  .semaforo-pago {
+    animation: respirar 17s ease-in-out -6s infinite alternate;
+  }
+  .semaforo-prohibida {
+    animation: respirar 15s ease-in-out -11s infinite alternate;
+  }
+}
+
+@keyframes respirar {
+  from {
+    transform: translate3d(0, 0, 0) scale(0.85);
+  }
+  to {
+    transform: translate3d(-4vmax, 3vmax, 0) scale(1.15);
+  }
+}

@@ -12,8 +12,10 @@ import { SelectorRegla } from "@/components/selector-regla";
 import { interpretarFalloIngesta, type FalloIngesta } from "@/lib/errores-bd";
 import { MODOS, prepararIngesta, type EntradaIngesta, type ModoIngesta } from "@/lib/ingesta";
 import { crearClienteNavegador } from "@/lib/supabase/cliente";
+import { IconoArchivo, IconoEnlace, IconoTexto } from "@/components/ui/iconos";
 
 const ETIQUETA_MODO: Record<ModoIngesta, string> = { archivo: "Subir archivo", texto: "Pegar texto", url: "Desde una URL" };
+const ICONO_MODO = { archivo: IconoArchivo, texto: IconoTexto, url: IconoEnlace } as const;
 
 export function FormularioNuevaObra({ reglaPorDefecto, precioPorDefecto }: { reglaPorDefecto: string; precioPorDefecto: string }) {
   const router = useRouter();
@@ -87,7 +89,7 @@ export function FormularioNuevaObra({ reglaPorDefecto, precioPorDefecto }: { reg
   }
 
   return (
-    <form onSubmit={alEnviar} className="flex flex-col gap-5 rounded-lg border border-zinc-200 bg-white p-5" noValidate>
+    <form onSubmit={alEnviar} className="flex flex-col gap-8 rounded-panel border border-linea bg-superficie p-5 sm:p-7" noValidate>
       {error && (
         <Aviso tipo="error">
           <p>{error.mensaje}</p>
@@ -104,61 +106,93 @@ export function FormularioNuevaObra({ reglaPorDefecto, precioPorDefecto }: { reg
         </Aviso>
       )}
 
-      <div role="tablist" aria-label="Cómo registrar la obra" className="flex flex-wrap gap-2">
-        {MODOS.map((m) => (
-          <button
-            key={m}
-            type="button"
-            role="tab"
-            aria-selected={modo === m}
-            onClick={() => setModo(m)}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium ${modo === m ? "bg-emerald-700 text-white" : "border border-zinc-300 hover:bg-zinc-100"}`}
-          >
-            {ETIQUETA_MODO[m]}
-          </button>
-        ))}
+      <div className="flex flex-col gap-4">
+        <h2 className="text-base font-semibold">La obra</h2>
+        <div
+          role="tablist"
+          aria-label="Cómo registrar la obra"
+          className="grid grid-cols-3 gap-1 rounded-control border border-linea bg-papel p-1 sm:inline-grid sm:w-fit"
+        >
+          {MODOS.map((m) => {
+            const Icono = ICONO_MODO[m];
+            return (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                aria-selected={modo === m}
+                onClick={() => setModo(m)}
+                className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-[4px] px-3 py-1.5 text-sm font-medium transition-colors duration-150 ${
+                  modo === m ? "bg-superficie text-tinta shadow-[0_1px_2px_rgb(20_32_29/0.08)] ring-1 ring-linea" : "text-apagado hover:text-tinta"
+                }`}
+              >
+                <Icono className="hidden size-4 sm:block" />
+                {ETIQUETA_MODO[m]}
+              </button>
+            );
+          })}
+        </div>
+
+        {modo === "archivo" && (
+          <label className="flex flex-col gap-1.5 text-sm">
+            <span className="font-medium">Archivo (máximo 20 MB)</span>
+            <span className="flex flex-col gap-3 rounded-panel border border-dashed border-linea bg-papel/60 p-5 transition-colors has-[:focus-visible]:border-sello has-[:focus-visible]:bg-sello/[0.03] has-[[aria-invalid=true]]:border-peligro">
+              <span className="flex items-center gap-3 text-apagado">
+                <IconoArchivo className="size-6 shrink-0 text-sello" />
+                <span>PDF, Word, Markdown, texto o HTML. Audio, video e imagen se registran con huella, pero aún no se consultan.</span>
+              </span>
+              <input
+                name="archivo"
+                type="file"
+                accept=".pdf,.docx,.md,.txt,.html,.htm,audio/*,video/*,image/*"
+                className="w-full text-sm text-tinta file:mr-3 file:cursor-pointer file:rounded-control file:border file:border-linea file:bg-superficie file:px-3 file:py-2 file:text-sm file:font-medium file:text-tinta hover:file:bg-papel focus-visible:outline-none"
+                aria-invalid={Boolean(errores.archivo)}
+                aria-describedby={errores.archivo ? "archivo-error" : undefined}
+              />
+            </span>
+            <MensajeCampo id="archivo-error" error={errores.archivo} />
+          </label>
+        )}
+        {modo === "texto" && (
+          <label className="flex flex-col gap-1.5 text-sm">
+            <span className="font-medium">Texto de la obra</span>
+            <textarea
+              name="contenido"
+              rows={10}
+              className={`${CLASE_ENTRADA} leading-relaxed`}
+              aria-invalid={Boolean(errores.contenido)}
+              aria-describedby={errores.contenido ? "contenido-error" : undefined}
+            />
+            <MensajeCampo id="contenido-error" error={errores.contenido} />
+          </label>
+        )}
+        {modo === "url" && (
+          <Campo nombre="url" etiqueta="URL pública de la obra" inputMode="url" error={errores.url} ayuda="Usa la URL de un artículo público, como una entrada de tu blog. ECO descarga el HTML sin ejecutar JavaScript: con redes sociales o plataformas de video (YouTube, Facebook, Twitch) se guarda la pantalla de inicio de sesión o el menú, no tu obra." />
+        )}
+
+        <Campo
+          nombre="titulo"
+          etiqueta={modo === "archivo" ? "Título (opcional: si lo dejas vacío se usa el nombre del archivo)" : "Título"}
+          requerido={modo !== "archivo"}
+          error={errores.titulo}
+        />
       </div>
 
-      {modo === "archivo" && (
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Archivo (máximo 20 MB)</span>
-          <input
-            name="archivo"
-            type="file"
-            accept=".pdf,.docx,.md,.txt,.html,.htm,audio/*,video/*,image/*"
-            className={CLASE_ENTRADA}
-            aria-invalid={Boolean(errores.archivo)}
-          />
-          <span className="text-zinc-500">PDF, Word, Markdown, texto o HTML. Audio, video e imagen se registran con huella, pero aún no se consultan.</span>
-          <MensajeCampo id="archivo-error" error={errores.archivo} />
-        </label>
-      )}
-      {modo === "texto" && (
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Texto de la obra</span>
-          <textarea name="contenido" rows={10} className={CLASE_ENTRADA} aria-invalid={Boolean(errores.contenido)} />
-          <MensajeCampo id="contenido-error" error={errores.contenido} />
-        </label>
-      )}
-      {modo === "url" && (
-        <Campo nombre="url" etiqueta="URL pública de la obra" inputMode="url" error={errores.url} ayuda="Usa la URL de un artículo público, como una entrada de tu blog. ECO descarga el HTML sin ejecutar JavaScript: con redes sociales o plataformas de video (YouTube, Facebook, Twitch) se guarda la pantalla de inicio de sesión o el menú, no tu obra." />
-      )}
+      <div className="flex flex-col gap-4 border-t border-linea pt-7">
+        <SelectorRegla reglaInicial={reglaPorDefecto} precioInicial={precioPorDefecto} errorRegla={errores.regla} errorPrecio={errores.precio} />
+      </div>
 
-      <Campo
-        nombre="titulo"
-        etiqueta={modo === "archivo" ? "Título (opcional: si lo dejas vacío se usa el nombre del archivo)" : "Título"}
-        requerido={modo !== "archivo"}
-        error={errores.titulo}
-      />
-      <SelectorRegla reglaInicial={reglaPorDefecto} precioInicial={precioPorDefecto} errorRegla={errores.regla} errorPrecio={errores.precio} />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 border-t border-linea pt-7 sm:grid-cols-2">
         <Campo nombre="tema" etiqueta="Tema (opcional)" requerido={false} />
         <Campo nombre="idioma" etiqueta="Idioma" valorInicial="es" ayuda="Código como es, en o pt-BR." />
       </div>
 
-      <button type="submit" disabled={enviando} className={`${CLASE_BOTON} self-start`}>
-        {enviando ? "Registrando… (puede tardar unos segundos)" : "Registrar obra"}
-      </button>
+      <div className="flex flex-col gap-2 border-t border-linea pt-6 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-apagado">ECO calcula la huella y la sella con la fecha y hora de registro.</p>
+        <button type="submit" disabled={enviando} className={`${CLASE_BOTON} self-start sm:self-auto`}>
+          {enviando ? "Registrando… (puede tardar unos segundos)" : "Registrar obra"}
+        </button>
+      </div>
     </form>
   );
 }

@@ -1,4 +1,9 @@
 // Campo de formulario con etiqueta y mensaje de error accesible.
+// Rediseño (etapa 1): cambia solo el estilo. Las props, los `name`, los ids `<nombre>-error` y los
+// atributos ARIA son los mismos de antes.
+import { claseBoton } from "./ui/boton";
+import { IconoAlerta, IconoExito, IconoInfo } from "./ui/iconos";
+
 export function Campo(props: {
   nombre: string;
   etiqueta: string;
@@ -13,8 +18,8 @@ export function Campo(props: {
 }) {
   const idError = `${props.nombre}-error`;
   return (
-    <label className="flex flex-col gap-1 text-sm">
-      <span className="font-medium">{props.etiqueta}</span>
+    <label className="flex flex-col gap-1.5 text-sm">
+      <span className="font-medium text-tinta">{props.etiqueta}</span>
       <input
         name={props.nombre}
         type={props.tipo ?? "text"}
@@ -22,14 +27,14 @@ export function Campo(props: {
         defaultValue={props.valorInicial}
         aria-invalid={Boolean(props.error)}
         aria-describedby={props.error ? idError : undefined}
-        className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/20 disabled:bg-zinc-100 disabled:text-zinc-500 aria-invalid:border-red-600"
+        className={CLASE_ENTRADA}
         required={props.requerido ?? true}
         disabled={props.deshabilitado}
         inputMode={props.inputMode}
       />
-      {props.ayuda && !props.error && <span className="text-zinc-500">{props.ayuda}</span>}
+      {props.ayuda && !props.error && <span className="text-apagado">{props.ayuda}</span>}
       {props.error && (
-        <span id={idError} className="text-red-700">
+        <span id={idError} className="text-peligro">
           {props.error}
         </span>
       )}
@@ -37,29 +42,36 @@ export function Campo(props: {
   );
 }
 
+/** Estilo de inputs, selects y textareas. Se conserva el nombre para no romper importaciones. */
 export const CLASE_ENTRADA =
-  "rounded-md border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/20 disabled:bg-zinc-100 disabled:text-zinc-500 aria-invalid:border-red-600";
+  "min-h-10 rounded-control border border-linea bg-superficie px-3 py-2 text-base text-tinta shadow-none outline-none transition-colors duration-150 placeholder:text-apagado/70 hover:border-apagado/50 focus-visible:border-sello focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-sello/20 disabled:cursor-not-allowed disabled:bg-papel disabled:text-apagado aria-invalid:border-peligro aria-invalid:focus-visible:ring-peligro/20";
 
-export const CLASE_BOTON =
-  "rounded-md bg-emerald-700 px-4 py-2 font-medium text-white hover:bg-emerald-800 disabled:opacity-60";
+/** Botón principal. Alias de claseBoton("principal"), se conserva para no romper importaciones. */
+export const CLASE_BOTON = claseBoton("principal");
 
 export function MensajeCampo({ id, error }: { id: string; error?: string }) {
   return error ? (
-    <span id={id} className="text-red-700">
+    <span id={id} className="text-peligro">
       {error}
     </span>
   ) : null;
 }
 
+const ESTILO_AVISO = {
+  error: { caja: "border-peligro/25 bg-peligro/[0.06]", icono: "text-peligro", Icono: IconoAlerta },
+  info: { caja: "border-libre/20 bg-libre/[0.05]", icono: "text-libre", Icono: IconoInfo },
+  exito: { caja: "border-sello/25 bg-sello/[0.06]", icono: "text-sello", Icono: IconoExito },
+} as const;
+
 export function Aviso({ tipo, children }: { tipo: "error" | "info" | "exito"; children: React.ReactNode }) {
-  const estilos = {
-    error: "border-red-200 bg-red-50 text-red-800",
-    info: "border-sky-200 bg-sky-50 text-sky-900",
-    exito: "border-emerald-200 bg-emerald-50 text-emerald-900",
-  }[tipo];
+  const { caja, icono, Icono } = ESTILO_AVISO[tipo];
   return (
-    <div role={tipo === "error" ? "alert" : "status"} className={`rounded-md border px-3 py-2 text-sm ${estilos}`}>
-      {children}
+    <div
+      role={tipo === "error" ? "alert" : "status"}
+      className={`flex gap-3 rounded-control border px-3.5 py-3 text-sm text-tinta ${caja}`}
+    >
+      <Icono className={`mt-px size-5 shrink-0 ${icono}`} />
+      <div className="min-w-0 flex-1 [&_a]:font-medium [&_a]:text-sello [&_a]:underline [&_a]:underline-offset-2">{children}</div>
     </div>
   );
 }

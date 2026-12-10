@@ -1,26 +1,44 @@
-import { ETIQUETA_ESTADO, ETIQUETA_REGLA, esEstado, esRegla } from "@/lib/obras";
+// Insignias de regla y de estado de una obra. Las etiquetas siguen viniendo de lib/obras;
+// aquí solo se decide el tono y, para el estado, su icono (sistema «Sello y eco»).
+import { ETIQUETA_ESTADO, ETIQUETA_REGLA, esEstado, esRegla, type EstadoObra } from "@/lib/obras";
+import { IconoExclamacion, IconoPalomita, IconoReloj, IconoTache } from "./ui/iconos";
+import { Insignia, type TonoInsignia } from "./ui/insignia";
 
-const COLOR_REGLA = {
-  libre: "bg-sky-100 text-sky-900",
-  de_pago: "bg-emerald-100 text-emerald-900",
-  prohibido: "bg-red-100 text-red-900",
-} as const;
+const TONO_REGLA = {
+  libre: "azul",
+  de_pago: "verde",
+  prohibido: "rojo",
+} as const satisfies Record<string, TonoInsignia>;
 
-const COLOR_ESTADO = {
-  procesando: "bg-amber-100 text-amber-900",
-  lista: "bg-emerald-100 text-emerald-900",
-  error: "bg-red-100 text-red-900",
-  retirada: "bg-zinc-200 text-zinc-700",
-} as const;
+const TONO_ESTADO = {
+  procesando: "ambar",
+  lista: "verde",
+  error: "rojo",
+  retirada: "gris",
+} as const satisfies Record<EstadoObra, TonoInsignia>;
 
-const BASE = "inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium";
+/**
+ * Icono de cada estado: palomita = publicada; reloj = ECO aún la procesa; exclamación = error que
+ * requiere volver a subirla; tache = retirada, ninguna IA puede consultarla.
+ */
+const ICONO_ESTADO = {
+  lista: IconoPalomita,
+  procesando: IconoReloj,
+  error: IconoExclamacion,
+  retirada: IconoTache,
+} as const satisfies Record<EstadoObra, unknown>;
 
 export function InsigniaRegla({ regla }: { regla: string }) {
-  if (!esRegla(regla)) return <span className={BASE}>{regla}</span>;
-  return <span className={`${BASE} ${COLOR_REGLA[regla]}`}>{ETIQUETA_REGLA[regla]}</span>;
+  if (!esRegla(regla)) return <Insignia>{regla}</Insignia>;
+  return <Insignia tono={TONO_REGLA[regla]}>{ETIQUETA_REGLA[regla]}</Insignia>;
 }
 
 export function InsigniaEstado({ estado }: { estado: string }) {
-  if (!esEstado(estado)) return <span className={BASE}>{estado}</span>;
-  return <span className={`${BASE} ${COLOR_ESTADO[estado]}`}>{ETIQUETA_ESTADO[estado]}</span>;
+  if (!esEstado(estado)) return <Insignia>{estado}</Insignia>;
+  const Icono = ICONO_ESTADO[estado];
+  return (
+    <Insignia tono={TONO_ESTADO[estado]} icono={<Icono className="size-3.5 shrink-0" strokeWidth={2} />}>
+      {ETIQUETA_ESTADO[estado]}
+    </Insignia>
+  );
 }
