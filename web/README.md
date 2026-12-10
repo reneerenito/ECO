@@ -93,18 +93,21 @@ se guardan con precio 0. Hasta 4 decimales (`numeric(10,4)`). En el perfil, si l
 Los formularios de edición usan `useAccionFormulario` (`components/usar-accion.ts`), que envía a la
 Server Action sin que React 19 reinicie el formulario: si hay un error, no se pierde lo escrito.
 
-### Fallos de `/obras` (problema conocido de P1)
+### Comportamiento de `/obras` (P1)
 
-`/obras` guarda la obra en `procesando` **antes** de calcular los embeddings. Con 2 o más fragmentos
-(~1 KB de texto), la función supera su límite de CPU y el runtime la corta: el panel recibe un 5xx
-genérico y la obra se queda en `procesando` para siempre. Causa, reproducción y arreglos propuestos:
-[`docs/p3/reporte-p1-obras-procesando.md`](../docs/p3/reporte-p1-obras-procesando.md).
+El problema de CPU que dejaba obras atascadas en `procesando`
+([`docs/p3/reporte-p1-obras-procesando.md`](../docs/p3/reporte-p1-obras-procesando.md)) lo corrigió P1
+(commit `1a17457`, migración `20261211000300_ingesta_robusta.sql`):
 
-Mientras P1 lo corrige, el panel (`interpretarFalloIngesta`, `obraAtascada`):
-* ante un 5xx sin formato de ECO, avisa que la obra pudo quedar registrada y pide no volver a subirla;
-* enlaza a la obra existente cuando sale `obra_duplicada`;
-* muestra `obras.error` en las obras con error y marca como atascadas las que llevan más de 5 minutos en `procesando`;
-* advierte que el modo URL solo sirve para artículos públicos, porque `/obras` no ejecuta JavaScript.
+* La obra queda **lista** al instante; los embeddings se calculan en segundo plano y, si algo se corta,
+  los termina el cron `obras_reindexar`. `/consulta` la encuentra en 1 o 2 minutos: la ficha de una
+  obra recién subida lo avisa (`?nueva=1`, cuando `/obras` responde `fragmentos_sin_embedding > 0`).
+* Volver a subir una obra en `error`, o atascada más de 10 minutos en `procesando`, **reemplaza** el
+  registro fallido. El panel ya no pide evitar la resubida y usa el mismo umbral (`MINUTOS_ATASCADA = 10`).
+* `url_no_soportada` (422): redes sociales y plataformas de video. El panel lo explica y sugiere un
+  artículo público o subir el archivo. `rss_url` solo acepta `http(s)://` también en la base.
+
+El panel sigue enlazando a la obra existente con `obra_duplicada` y mostrando `obras.error`.
 
 ## Consultas e ingresos (Etapa 3)
 
@@ -210,6 +213,6 @@ web/
 | 1 | Next.js + Auth + estructura del panel | ✅ |
 | 2 | Obras, reglas y perfil | ✅ |
 | 3 | Consultas e ingresos | ✅ |
-| 4 | Reparto de pagos (migración SQL + pg_cron, PR a P1): ver [`docs/p3/pagos-reparto.md`](../docs/p3/pagos-reparto.md) | ✅ local · ⏳ revisión de P1 |
+| 4 | Reparto de pagos (migración SQL + pg_cron, PR a P1): ver [`docs/p3/pagos-reparto.md`](../docs/p3/pagos-reparto.md) | ✅ fusionado en `main` (PR #2) |
 | 5 | Auditoría (P4) | ✅ |
 | 6 | Documentación ([`docs/p3/README.md`](../docs/p3/README.md)) | ✅ |

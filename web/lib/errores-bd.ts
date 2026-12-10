@@ -35,6 +35,9 @@ const MENSAJES_INGESTA: Record<string, string> = {
   formato_no_soportado: "Ese formato de archivo no se puede procesar. Usa PDF, Word, Markdown, texto o HTML.",
   no_se_pudo_leer: "No pudimos leer el archivo. Revisa que no esté dañado o protegido.",
   url_inaccesible: "No pudimos descargar esa URL. Revisa que sea pública.",
+  url_invalida: "Escribe una URL completa que empiece con http:// o https://.",
+  url_no_soportada:
+    "No se pueden registrar obras desde ese sitio (redes sociales o plataformas de video): su página no trae el contenido de la obra. Usa la URL de un artículo público o sube el archivo.",
   jwt_invalido: "Tu sesión expiró. Vuelve a iniciar sesión.",
   sin_autenticacion: "Tu sesión expiró. Vuelve a iniciar sesión.",
   sin_perfil: "Tu cuenta todavía no tiene perfil de creador.",
@@ -57,24 +60,25 @@ export interface FalloIngesta {
 /**
  * Interpreta una respuesta fallida de POST /obras.
  *
- * Caso delicado: /obras guarda la obra ("procesando") ANTES de fragmentarla y calcular embeddings.
- * Si la función se corta a mitad (límite de CPU: WorkerResourceExhausted), la pasarela responde un
- * 5xx genérico SIN nuestro formato de error, pero la obra ya quedó registrada. No hay que decir
- * "no pudimos registrarla": eso invita a subirla otra vez, y entonces sale "duplicada".
+ * /obras guarda la obra ("procesando") antes de fragmentarla. Si la función se corta a mitad, la
+ * pasarela responde un 5xx genérico SIN nuestro formato de error, y la obra pudo quedar registrada.
+ * Desde la migración 20261211000300 (P1), volver a subir una obra en "error" o atascada (más de
+ * MINUTOS_ATASCADA en "procesando") reemplaza el registro fallido en lugar de dar "duplicada".
  */
 export function interpretarFalloIngesta(
   status: number | null | undefined,
-  cuerpo: { error?: { codigo?: string }; obra_id?: string } | null | undefined,
+  cuerpo: { error?: { codigo?: string; mensaje?: string; obra_id?: unknown } } | null | undefined,
 ): FalloIngesta {
   const codigo = cuerpo?.error?.codigo;
-  const obraId = typeof cuerpo?.obra_id === "string" ? cuerpo.obra_id : undefined;
+  // _shared/http.ts de P1 pone los datos extra DENTRO de `error`: { error: { codigo, mensaje, obra_id } }.
+  const obraId = typeof cuerpo?.error?.obra_id === "string" ? cuerpo.error.obra_id : undefined;
 
   if (codigo === "obra_duplicada") {
     return { mensaje: "Esta obra ya está registrada en tu cuenta.", obraId };
   }
   if (codigo === "fragmentacion") {
     return {
-      mensaje: "La obra se registró, pero falló su procesamiento y no se puede consultar. Avisa al equipo de ECO.",
+      mensaje: "La obra se registró, pero falló su procesamiento y no se puede consultar. Puedes volver a subirla: ECO reemplaza el registro con error.",
       obraId,
     };
   }
@@ -82,7 +86,7 @@ export function interpretarFalloIngesta(
   if (status !== null && status !== undefined && status >= 500) {
     return {
       mensaje:
-        "El servidor no terminó de procesar la obra (se quedó sin recursos). Es posible que haya quedado registrada en estado «Procesando»: revisa tus obras antes de subirla otra vez y avisa al equipo de ECO.",
+        "El servidor no terminó de procesar la obra. Es posible que haya quedado registrada: revisa tus obras. Si aparece con error, o lleva más de 10 minutos en «Procesando», vuelve a subirla y ECO reemplazará ese registro.",
       revisarObras: true,
     };
   }

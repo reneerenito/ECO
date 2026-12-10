@@ -164,12 +164,13 @@ export function obraEditable(estado: string): boolean {
 }
 
 /** Minutos tras los cuales una obra en "procesando" se considera atascada. */
-export const MINUTOS_ATASCADA = 5;
+/** Igual que MINUTOS_ATASCADA de supabase/functions/obras/index.ts (P1): a partir de ahí /obras la reemplaza. */
+export const MINUTOS_ATASCADA = 10;
 
 /**
  * Una obra que sigue en "procesando" varios minutos después de registrarse no va a terminar:
- * /obras procesa dentro de la misma petición, y si esa petición se corta (por ejemplo, por el límite
- * de CPU de la Edge Function) nadie la retoma.
+ * /obras la fragmenta dentro de la misma petición, y si esa petición se corta nadie la retoma.
+ * (Los embeddings ya no cuentan: se calculan en segundo plano después de marcarla «lista».)
  */
 export function obraAtascada(estado: string, creadoEn: string, ahora: Date = new Date()): boolean {
   if (estado !== "procesando") return false;

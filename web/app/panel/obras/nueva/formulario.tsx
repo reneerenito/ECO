@@ -59,7 +59,7 @@ export function FormularioNuevaObra({ reglaPorDefecto, precioPorDefecto }: { reg
 
     try {
       const supabase = crearClienteNavegador();
-      const { data, error: errorFuncion } = await supabase.functions.invoke<{ obra?: { id: string } }>("obras", {
+      const { data, error: errorFuncion } = await supabase.functions.invoke<{ obra?: { id: string }; fragmentos_sin_embedding?: number }>("obras", {
         method: "POST",
         body: cuerpo,
       });
@@ -75,7 +75,9 @@ export function FormularioNuevaObra({ reglaPorDefecto, precioPorDefecto }: { reg
         return;
       }
       const id = data?.obra?.id;
-      router.push(id ? `/panel/obras/${id}` : "/panel/obras");
+      // Con fragmentos pendientes de embedding, /consulta tarda 1-2 min en encontrarla: la ficha lo avisa.
+      const indexando = (data?.fragmentos_sin_embedding ?? 0) > 0;
+      router.push(id ? `/panel/obras/${id}${indexando ? "?nueva=1" : ""}` : "/panel/obras");
       router.refresh();
     } catch {
       setError(interpretarFalloIngesta(null, null));

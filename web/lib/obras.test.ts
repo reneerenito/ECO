@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accionDeEstado, esUuid, leerPrecio, precioSegunRegla, transicionPermitida, validarCambiosObra } from "./obras";
+import { accionDeEstado, esUuid, obraAtascada, leerPrecio, precioSegunRegla, transicionPermitida, validarCambiosObra } from "./obras";
 
 const base = { titulo: "Fondo de emergencia", regla: "de_pago", precio: "0.02", tema: "finanzas", idioma: "es" };
 
@@ -77,13 +77,12 @@ describe("esUuid", () => {
   });
 });
 
-import { obraAtascada } from "./obras";
 
 describe("obraAtascada", () => {
   const ahora = new Date("2026-12-09T12:00:00Z");
-  it("solo cuenta obras en procesando de hace más de 5 minutos", () => {
-    expect(obraAtascada("procesando", "2026-12-09T11:50:00Z", ahora)).toBe(true);
-    expect(obraAtascada("procesando", "2026-12-09T11:58:00Z", ahora)).toBe(false);
+  it("solo cuenta obras en procesando de hace más de 10 minutos (igual que /obras de P1)", () => {
+    expect(obraAtascada("procesando", "2026-12-09T11:49:00Z", ahora)).toBe(true);
+    expect(obraAtascada("procesando", "2026-12-09T11:52:00Z", ahora)).toBe(false);
     expect(obraAtascada("lista", "2026-12-01T00:00:00Z", ahora)).toBe(false);
     expect(obraAtascada("procesando", "fecha rota", ahora)).toBe(false);
   });

@@ -17,9 +17,9 @@
 | Historial de consultas (sin la pregunta ni el comprador) | `web/app/panel/consultas` | ✅ |
 | Ingresos: mes en curso estimado, resumen mensual e historial de liquidaciones | `web/app/panel/ingresos` | ✅ |
 | Auditoría: consentimiento e informe de P4 | `web/app/panel/auditoria` | ✅ |
-| Reparto mensual: comisión 15%, proporcional al uso, idempotente, pg_cron | `supabase/migrations/20261211000200_pagos_reparto.sql` | ✅ local · ⏳ PR `p3/reparto` en revisión de P1 |
+| Reparto mensual: comisión 15%, proporcional al uso, idempotente, pg_cron | `supabase/migrations/20261211000200_pagos_reparto.sql` | ✅ fusionado en `main` (PR #2) |
 
-Pruebas: 103 de Vitest (`cd web && npm test`) y 29 de pgTAP (`npx supabase test db`).
+Pruebas: 105 de Vitest (`cd web && npm test`) y 29 de pgTAP (`npx supabase test db`).
 
 ## 2. Cómo encaja con los demás módulos
 
@@ -63,7 +63,7 @@ cd web && npm install && npm run dev -- -H 127.0.0.1     # http://127.0.0.1:3000
 |---|---|---|
 | 1. Registro | `/registro` con `ana@ejemplo.com` | Entra al panel enlazada a la creadora del seed «Ana Morales» (en local la confirmación de correo está apagada) |
 | 2. Obras | Cambiar una obra a «De pago» con precio 0.05; retirar y volver a publicar | Se guarda; `de_pago` sin precio se rechaza |
-| 3. Nueva obra | Pegar un texto corto en «Nueva obra» | Queda «Lista» (textos largos: ver el reporte de `/obras`) |
+| 3. Nueva obra | Pegar un texto corto en «Nueva obra» | Queda «Lista» al instante; la ficha avisa que las IAs la encontrarán en 1 o 2 minutos |
 | 4. Consulta de una IA | `curl` a `/consulta` (comando en `web/README.md`, sección Etapa 3) con y sin `aceptar_pago` | 402 con el precio y luego 200 «Con aporte de Ana Morales» |
 | 5. Consultas | `/panel/consultas` | La consulta cobrada y la de «Pago requerido» (precio tachado), sin la pregunta |
 | 6. Ingresos | `/panel/ingresos` | El mes en curso estimado: cobrado, comisión 15% y neto |
@@ -109,10 +109,9 @@ cd web && npm install && npm run dev -- -H 127.0.0.1     # http://127.0.0.1:3000
 
 ## 7. Pendientes con otros módulos
 
-* **P1:** revisar y aplicar el PR `p3/reparto`; el fallo de CPU de `/obras`
-  ([reporte](reporte-p1-obras-procesando.md)); Redirect URLs del dominio del panel; documentar
-  `pagos` y el reparto en `contratos.md`/`openapi.yaml`, y corregir allí que el enlace con el creador
-  precargado ocurre al **confirmar** el correo.
+* **P1:** ✅ PR `p3/reparto` fusionado; ✅ fallo de CPU de `/obras` corregido
+  ([reporte](reporte-p1-obras-procesando.md)); ✅ `contratos.md`/`openapi.yaml` actualizados; ✅ panel
+  probado en la nube. Falta: agregar el dominio de Vercel a las Redirect URLs.
 * **P2:** en local, las obras del seed no tienen embeddings y `/consulta` no las encuentra.
 * **P4:** el panel copia el texto del aviso de `privacidad.md` §7; si cambia, avisar a P3.
 * **Equipo:** confirmar las decisiones provisionales (§6); cuenta de Vercel; Node 22.

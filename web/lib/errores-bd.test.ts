@@ -29,7 +29,7 @@ import { interpretarFalloIngesta } from "./errores-bd";
 
 describe("interpretarFalloIngesta", () => {
   it("duplicada: enlaza a la obra existente", () => {
-    expect(interpretarFalloIngesta(409, { error: { codigo: "obra_duplicada" }, obra_id: "abc" })).toEqual({
+    expect(interpretarFalloIngesta(409, { error: { codigo: "obra_duplicada", mensaje: "Esta obra ya está registrada.", obra_id: "abc" } })).toEqual({
       mensaje: "Esta obra ya está registrada en tu cuenta.",
       obraId: "abc",
     });
@@ -43,11 +43,21 @@ describe("interpretarFalloIngesta", () => {
   });
 
   it("fallo de fragmentación: registrada con error, enlaza a la obra", () => {
-    expect(interpretarFalloIngesta(500, { error: { codigo: "fragmentacion" }, obra_id: "x" }).obraId).toBe("x");
+    expect(interpretarFalloIngesta(500, { error: { codigo: "fragmentacion", obra_id: "x" } }).obraId).toBe("x");
   });
 
   it("errores de validación de /obras usan su mensaje y no enlazan", () => {
     expect(interpretarFalloIngesta(413, { error: { codigo: "muy_grande" } })).toEqual({ mensaje: "El archivo supera 20 MB." });
     expect(interpretarFalloIngesta(400, null).revisarObras).toBeUndefined();
+  });
+
+  it("explica url_no_soportada y url_invalida (códigos nuevos de /obras)", () => {
+    expect(interpretarFalloIngesta(422, { error: { codigo: "url_no_soportada" } }).mensaje).toMatch(/artículo público o sube el archivo/);
+    expect(interpretarFalloIngesta(400, { error: { codigo: "url_invalida" } }).mensaje).toMatch(/http/);
+  });
+
+  it("ya no pide evitar volver a subir: /obras reemplaza el registro fallido", () => {
+    expect(interpretarFalloIngesta(546, null).mensaje).toMatch(/vuelve a subirla/);
+    expect(interpretarFalloIngesta(500, { error: { codigo: "fragmentacion" } }).mensaje).toMatch(/volver a subirla/);
   });
 });

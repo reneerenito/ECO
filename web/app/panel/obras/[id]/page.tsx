@@ -13,9 +13,11 @@ export const metadata = { title: "Obra · ECO" };
 
 const ORIGEN: Record<string, string> = { subida: "Subida desde el panel", rss: "Feed RSS", enlace: "URL" };
 
-export default async function PaginaObra({ params }: PageProps<"/panel/obras/[id]">) {
+export default async function PaginaObra({ params, searchParams }: PageProps<"/panel/obras/[id]">) {
   await requerirTitular();
   const { id } = await params;
+  // ?nueva=1 lo pone el formulario de alta cuando /obras dejó embeddings calculándose en segundo plano.
+  const recienRegistrada = (await searchParams).nueva === "1";
   if (!esUuid(id)) notFound();
 
   const supabase = await crearClienteServidor();
@@ -39,18 +41,23 @@ export default async function PaginaObra({ params }: PageProps<"/panel/obras/[id
       {obra.estado === "retirada" && (
         <Aviso tipo="info">Esta obra está retirada: ninguna IA puede consultarla. Tu historial de consultas e ingresos se conserva.</Aviso>
       )}
+      {recienRegistrada && obra.estado === "lista" && (
+        <Aviso tipo="exito">
+          Obra registrada. Las IAs podrán encontrarla en 1 o 2 minutos, cuando ECO termine de indexarla.
+        </Aviso>
+      )}
       {obra.estado === "error" && (
         <Aviso tipo="error">
           <p>No se pudo procesar esta obra, así que no se puede consultar, editar ni publicar.</p>
           {obra.error && <p className="mt-1">Motivo: {obra.error}</p>}
-          <p className="mt-1">Avisa al equipo de ECO para que la revise.</p>
+          <p className="mt-1">Puedes volver a subirla desde «Nueva obra»: ECO reemplaza este registro.</p>
         </Aviso>
       )}
       {obra.estado === "procesando" &&
         (obraAtascada(obra.estado, obra.creado_en) ? (
           <Aviso tipo="error">
-            Esta obra lleva más de {MINUTOS_ATASCADA} minutos en «Procesando» y no va a terminar sola: el servidor se quedó
-            sin recursos mientras la procesaba. No la subas otra vez (saldría como duplicada); avisa al equipo de ECO.
+            Esta obra lleva más de {MINUTOS_ATASCADA} minutos en «Procesando» y no va a terminar sola. Vuelve a subirla
+            desde «Nueva obra»: ECO reemplazará este registro.
           </Aviso>
         ) : (
           <Aviso tipo="info">La obra se está procesando. Recarga la página en unos segundos.</Aviso>

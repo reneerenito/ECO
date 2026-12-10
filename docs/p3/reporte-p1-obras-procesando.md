@@ -1,5 +1,10 @@
 # Reporte para P1 · `POST /obras` deja obras en «procesando» para siempre
 
+> **Estado: resuelto por P1** (commit `1a17457`, migración `20261211000300_ingesta_robusta.sql`):
+> embeddings en segundo plano con el cron `obras_reindexar`, limpieza de las obras atascadas,
+> reemplazo al volver a subir una obra fallida y error `url_no_soportada`. El panel se ajustó a esos
+> cambios. Este documento se conserva como registro.
+
 | | |
 |---|---|
 | De | P3 (panel del creador) |
