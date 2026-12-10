@@ -7,13 +7,13 @@ una tabla, ábrelo como PR o issue para la Persona 1; no edites las migraciones.
 
 | Tabla | La escribe | La leen | Notas |
 |---|---|---|---|
-| `creadores` | Trigger de Auth (alta), P3 (perfil) | Todos | `user_id` es null en creadores de prueba. Al registrarse con el mismo email se enlazan solos. |
-| `obras` | **P1** (`POST /obras`) · P3 (solo `regla`, `precio_por_consulta`, `titulo`, `tema`, `idioma`, `estado`) · P4 (solo `canario`, `canario_insertado_en`) | Todos | `hash_sha256` + `sellado_en` = prueba de autoría. |
-| `fragmentos` | **P1** | P2 vía `buscar_fragmentos` | `embedding` es `vector(384)` (gte-small). |
+| `creadores` | Trigger de Auth (alta), P3 (perfil) | Todos | `user_id` es null en creadores de prueba. Un usuario nuevo se enlaza con el creador precargado de su mismo email **solo cuando confirma su correo** (migración `20261210001000` de P4). `rss_url` solo acepta `http://` o `https://`. |
+| `obras` | **P1** (`POST /obras`) · P3 (solo `regla`, `precio_por_consulta`, `titulo`, `tema`, `idioma`, `estado`) · P4 (solo `canario`, `canario_insertado_en`) | Todos | `hash_sha256` + `sellado_en` = prueba de autoría. Con la sesión del creador, `estado` solo puede ir de `lista` a `retirada` y de vuelta (migración `20261211000100`). |
+| `fragmentos` | **P1** | P2 vía `buscar_fragmentos` | `embedding` es `vector(384)` (gte-small). Se calcula después de registrar la obra; mientras es `null`, `/consulta` no devuelve ese fragmento si la pregunta trae embedding. |
 | `compradores` | P2 | P2, P3 | Solo service_role. |
 | `api_keys` | P2 | P2 | Guarda `key_hash` = SHA-256 hex de la llave. Nunca la llave en claro. |
 | `consultas` | P2 | P3, P4 | Una fila por obra usada en cada llamada; `solicitud_id` las agrupa. |
-| `pagos` | P3 | P3 | `comision_pct` por defecto 15. |
+| `pagos` | P3 (funciones `pagos_liquidar_*` y pg_cron `pagos_reparto_mensual`) | P3 | `comision_pct` por defecto 15. Detalle en [docs/p3/pagos-reparto.md](p3/pagos-reparto.md). |
 | `auditorias` | P4 | P3, P4 | `umbral` se fija antes de medir. |
 | `auditoria_preferencias` | P3 (con la sesión del titular: solo `creador_id`, `auditoria_activa`, `correo_activo`, `idioma_informe`, `modo_siembra`, y solo su fila) · P4 | P3, P4 | Consentimiento y correo del titular. Sin fila no se audita (`opt_in`). Detalle en `docs/auditoria/informe-contrato.md` §8. |
 | `auditoria_resultados` | P4 | P3 (con la sesión del titular, columnas explícitas, solo modo `real` y corridas publicadas) · P4 | Una fila por prueba (obra, modelo). Detalle en `docs/auditoria/contexto-para-p3.md` §5. |
@@ -79,7 +79,43 @@ const { data, error } = await supabase.rpc("buscar_fragmentos", {
 | Comprador FinApp Demo | `c0000000-0000-4000-8000-000000000001` |
 | API key de prueba (en claro) | `eco_test_demo_0000000000000000` |
 
-Para enlazar a Ana con una cuenta real: regístrate en el panel con `ana@ejemplo.com`.
+Para enlazar a Ana con una cuenta real: cámbiale el correo a uno que alguien del equipo pueda abrir
+(`update creadores set email = '…' where id = 'a0000000-0000-4000-8000-000000000001';`), regístrate en el
+panel con ese correo y confírmalo. `ana@ejemplo.com` no se puede confirmar.
+
+El pago de octubre de 2026 del seed es solo un ejemplo para el panel: no tiene consultas que lo respalden.
+
+## `POST /obras` (P1): comportamiento que deben conocer P2 y P3
+
+* **Responde antes de calcular embeddings.** La obra queda `lista` con sus fragmentos; los embeddings
+  se calculan en segundo plano y lo pendiente lo termina `POST /obras/reindexar`, que pg_cron
+  (`obras_reindexar`) llama cada minuto mientras haya fragmentos sin embedding. La respuesta trae
+  `fragmentos_sin_embedding` y una advertencia. Una obra recién subida aparece en `/consulta` en 1 o 2
+  minutos.
+* **Volver a subir una obra fallida.** Si ya existe la misma obra (mismo hash o `guid_rss`) en `error`,
+  o atascada en `procesando` más de 10 minutos, `/obras` la reemplaza en lugar de responder 409.
+* **URLs no soportadas.** Redes sociales y plataformas de video (Facebook, Instagram, X, TikTok,
+  YouTube, Twitch, LinkedIn, Vimeo, Spotify…) responden `422 url_no_soportada`. Su HTML no trae la obra.
+* **Sin texto.** Si no se pudo extraer texto, la obra queda en `error` con un mensaje en `obras.error`
+  que depende del origen (URL, PDF u otro).
+* **Autenticación.** Con `Authorization: Bearer <JWT del creador>` el creador sale del token y se
+  ignora `creador_id`. Con `x-eco-ingesta-key` hay que mandar `creador_id`.
+
+## Reparto de pagos (P3)
+
+* Ingreso = filas de `consultas` con `resultado = 'respondida'` y `pagada = true` (regla de P2).
+* `pagos_liquidar_periodo(inicio, fin, comision_pct = 15, zona = 'America/Mexico_City')` liquida un
+  periodo cerrado; `pagos_marcar_pagados_simulado(inicio, fin)` lo marca pagado (ledger simulado).
+* pg_cron `pagos_reparto_mensual` liquida el mes anterior el día 1 a las 06:15 UTC.
+* Solo `service_role` puede ejecutarlas. Detalle: [docs/p3/pagos-reparto.md](p3/pagos-reparto.md).
+
+## Trabajos de pg_cron
+
+| Trabajo | Horario (UTC) | Dueño | Qué hace |
+|---|---|---|---|
+| `obras_reindexar` | cada minuto, solo si hay pendientes | P1 | Llama a `POST /obras/reindexar`. Lee la URL y la llave de Vault (`eco_base_url`, `eco_ingesta_secret`). |
+| `pagos_reparto_mensual` | `15 6 1 * *` | P3 | Liquida el mes anterior en `pagos`. |
+| `auditoria_purgar_retencion` | `17 3 * * *` | P4 | Purga datos de auditoría vencidos. |
 
 ## Cómo pedir un cambio de esquema
 

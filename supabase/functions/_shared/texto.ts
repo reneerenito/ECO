@@ -37,6 +37,36 @@ export function decodificarEntidades(texto: string): string {
   });
 }
 
+// Sitios cuyo HTML no trae la obra (pantalla de inicio de sesión, reproductor de video
+// o página armada con JavaScript). Registrarlos guardaría texto inútil.
+const SITIOS_NO_SOPORTADOS = [
+  "facebook.com", "fb.com", "fb.watch", "instagram.com", "threads.net", "x.com", "twitter.com",
+  "tiktok.com", "youtube.com", "youtu.be", "twitch.tv", "linkedin.com", "vimeo.com", "spotify.com",
+];
+
+/** Devuelve el sitio si la URL es de una red social o plataforma de video; si no, null. */
+export function sitioNoSoportado(url: string): string | null {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase().replace(/^www\./, "").replace(/^m\./, "");
+  } catch {
+    return null;
+  }
+  return SITIOS_NO_SOPORTADOS.find((s) => host === s || host.endsWith(`.${s}`)) ?? null;
+}
+
+/** Mensaje cuando no se pudo extraer texto, según de dónde vino la obra. */
+export function mensajeSinTexto(origen: "subida" | "rss" | "enlace", mime: string): string {
+  if (origen === "enlace") {
+    return "La página no tiene texto legible en su HTML (puede armarse con JavaScript o pedir inicio de sesión). " +
+      "Usa la URL de un artículo público o sube el texto directamente.";
+  }
+  if (mime.includes("pdf")) {
+    return "El PDF no tiene texto seleccionable (¿es un PDF escaneado?). La obra quedó registrada pero no es consultable.";
+  }
+  return "No se encontró texto en el contenido. La obra quedó registrada pero no es consultable.";
+}
+
 export function pareceHtml(texto: string): boolean {
   return /<\/?(p|div|br|span|a|h[1-6]|ul|li|img|strong|em)\b[^>]*>/i.test(texto);
 }

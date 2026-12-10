@@ -58,3 +58,21 @@ Deno.test("extension se deduce del nombre o del mime", () => {
   assertEquals(extension(undefined, "text/html; charset=utf-8"), "html");
   assertEquals(extension("sinextension", "text/plain"), "txt");
 });
+
+Deno.test("sitioNoSoportado detecta redes sociales y video, y deja pasar artículos", async () => {
+  const { sitioNoSoportado } = await import("./texto.ts");
+  assertEquals(sitioNoSoportado("https://www.facebook.com/ana/posts/1"), "facebook.com");
+  assertEquals(sitioNoSoportado("https://m.youtube.com/watch?v=x"), "youtube.com");
+  assertEquals(sitioNoSoportado("https://youtu.be/abc"), "youtu.be");
+  assertEquals(sitioNoSoportado("https://www.twitch.tv/canal"), "twitch.tv");
+  assertEquals(sitioNoSoportado("https://finanzasconana-eco.blogspot.com/2026/12/a.html"), null);
+  assertEquals(sitioNoSoportado("https://notfacebook.com.mx/articulo"), null);
+  assertEquals(sitioNoSoportado("esto no es url"), null);
+});
+
+Deno.test("mensajeSinTexto no habla de PDF cuando la obra viene de una URL", async () => {
+  const { mensajeSinTexto } = await import("./texto.ts");
+  assert(!mensajeSinTexto("enlace", "text/html").includes("PDF"));
+  assert(mensajeSinTexto("subida", "application/pdf").includes("PDF"));
+  assert(!mensajeSinTexto("rss", "text/plain").includes("PDF"));
+});

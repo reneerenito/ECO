@@ -29,9 +29,11 @@ paths:
       summary: Registrar una obra
       description: |
         Sube el original a Storage, calcula la huella SHA-256 y el sello de tiempo, fragmenta el texto
-        y genera embeddings (gte-small, 384 dims). Si `regla` o `precio_por_consulta` no se envían,
-        se usan los valores por defecto del creador.
+        y deja la obra `lista`. Los embeddings (gte-small, 384 dims) se calculan después de responder;
+        lo pendiente lo completa `/obras/reindexar` (pg_cron cada minuto). Si `regla` o
+        `precio_por_consulta` no se envían, se usan los valores por defecto del creador.
         Se envía UNO de: `archivo` (multipart), `contenido` (texto o HTML) o `url`.
+        Si la misma obra ya existe en `error` (o atascada en `procesando` más de 10 min), se reemplaza.
       security: [{ jwtCreador: [] }, { llaveIngesta: [] }]
       requestBody:
         required: true
@@ -82,7 +84,13 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '413': { $ref: '#/components/responses/Error' }
         '415': { $ref: '#/components/responses/Error' }
-        '422': { $ref: '#/components/responses/Error' }
+        '422':
+          description: |
+            No se pudo leer el contenido (`no_se_pudo_leer`, `url_inaccesible`) o la URL es de una red
+            social o plataforma de video (`url_no_soportada`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /obras/feeds:
     get:
@@ -349,7 +357,7 @@ components:
             storage_path: { type: string }
             estado: { type: string, enum: [procesando, lista, error, retirada] }
             num_fragmentos: { type: integer }
-        fragmentos_sin_embedding: { type: integer }
+        fragmentos_sin_embedding: { type: integer, description: Fragmentos cuyo embedding se calcula en segundo plano }
         advertencias: { type: array, items: { type: string } }
 
     FragmentoConAtribucion:

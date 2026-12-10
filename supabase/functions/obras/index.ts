@@ -2,10 +2,17 @@
 // ECO · Edge Function "obras"  (dueña: Persona 1)
 //
 //   POST /obras            registra una obra: sube el original a Storage,
-//                          calcula hash SHA-256 + sello de tiempo,
-//                          fragmenta el texto y genera embeddings.
+//                          calcula hash SHA-256 + sello de tiempo, fragmenta
+//                          el texto y deja la obra "lista". Los embeddings se
+//                          calculan DESPUÉS de responder, en segundo plano.
 //   GET  /obras/feeds      (solo ingesta) creadores con feed RSS, para n8n.
 //   POST /obras/reindexar  (solo ingesta) calcula embeddings pendientes.
+//
+// Por qué en segundo plano (reporte de P3, 2026-12-09): calcular embeddings
+// consume mucha CPU y el runtime mata la función al pasar su límite. Antes eso
+// dejaba la obra en "procesando" para siempre. Ahora la obra y sus fragmentos
+// se guardan primero; si el cálculo se interrumpe, lo termina /obras/reindexar
+// (pg_cron lo llama cada minuto mientras haya pendientes).
 //
 // Autenticación (una de dos):
 //   * Authorization: Bearer <JWT del creador>   → panel de la Persona 3
@@ -16,12 +23,15 @@
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { fragmentar } from "../_shared/fragmentar.ts";
-import { extension, extraerTexto, FormatoNoSoportado, pareceHtml } from "../_shared/texto.ts";
+import { extension, extraerTexto, FormatoNoSoportado, mensajeSinTexto, pareceHtml, sitioNoSoportado } from "../_shared/texto.ts";
 import { comoVector, embeber } from "../_shared/embeddings.ts";
 import { CORS, error, igualesSeguro, json, sha256Hex } from "../_shared/http.ts";
 
 const MAX_BYTES = 20 * 1024 * 1024; // 20 MB, igual que el bucket
-const EMBEDDINGS_EN_LINEA = Number(Deno.env.get("EMBEDDINGS_EN_LINEA") ?? "20");
+// Tiempo máximo (ms) dedicado a embeddings por llamada. Siempre se calcula al menos uno.
+const PRESUPUESTO_EMBEDDINGS_MS = Number(Deno.env.get("PRESUPUESTO_EMBEDDINGS_MS") ?? "700");
+// Una obra que lleva más que esto en "procesando" se considera atascada.
+const MINUTOS_ATASCADA = 10;
 const REGLAS = ["libre", "de_pago", "prohibido"] as const;
 type Regla = typeof REGLAS[number];
 
@@ -103,6 +113,15 @@ async function leerEntrada(req: Request): Promise<{ datos: DatosObra; archivo: F
 }
 
 async function descargar(url: string): Promise<{ bytes: Uint8Array; mime: string }> {
+  if (!/^https?:\/\//i.test(url)) {
+    throw new ErrorHttp(400, "url_invalida", "La URL debe empezar con http:// o https://.");
+  }
+  const sitio = sitioNoSoportado(url);
+  if (sitio) {
+    throw new ErrorHttp(422, "url_no_soportada",
+      `No se pueden registrar obras desde ${sitio}: su página no trae el contenido de la obra. ` +
+      "Usa la URL de un artículo público o sube el archivo.", { sitio });
+  }
   let respuesta: Response;
   try {
     respuesta = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { "User-Agent": "ECO-ingesta/0.1" } });
@@ -183,13 +202,20 @@ async function crearObra(req: Request, db: SupabaseClient, id: Identidad): Promi
 
   // 3. Huella (hash) y duplicados
   const hash = await sha256Hex(bytes);
-  const { data: mismoHash } = await db.from("obras").select("id")
+  const columnas = "id, estado, creado_en, storage_path";
+  const { data: mismoHash } = await db.from("obras").select(columnas)
     .eq("creador_id", creadorId).eq("hash_sha256", hash).limit(1).maybeSingle();
   const { data: mismoGuid } = datos.guid_rss
-    ? await db.from("obras").select("id").eq("creador_id", creadorId).eq("guid_rss", datos.guid_rss).limit(1).maybeSingle()
+    ? await db.from("obras").select(columnas).eq("creador_id", creadorId).eq("guid_rss", datos.guid_rss).limit(1).maybeSingle()
     : { data: null };
   const existente = mismoHash ?? mismoGuid;
-  if (existente) throw new ErrorHttp(409, "obra_duplicada", "Esta obra ya está registrada.", { obra_id: existente.id });
+  if (existente) {
+    // Un registro que falló (o quedó atascado) no debe impedir volver a subir la obra: se reemplaza.
+    if (!(await reemplazarSiFallo(db, existente))) {
+      throw new ErrorHttp(409, "obra_duplicada", "Esta obra ya está registrada.", { obra_id: existente.id });
+    }
+    advertencias.push("Se reemplazó un registro anterior de esta obra que no se había procesado bien.");
+  }
 
   // 4. Texto consultable
   let extraida: { tipo: "texto" | "audio" | "video" | "imagen"; texto: string | null };
@@ -233,53 +259,113 @@ async function crearObra(req: Request, db: SupabaseClient, id: Identidad): Promi
     throw new ErrorHttp(500, "bd", errObra.message);
   }
 
-  // 7. Fragmentos + embeddings
+  // 7. Fragmentos SIN embedding y obra "lista". Esto es barato y ya no puede quedar a medias.
+  let filas: { obra_id: string; orden: number; contenido: string }[];
+  let estado: "lista" | "error";
   try {
     const textos = extraida.texto ? fragmentar(extraida.texto) : [];
-    if (extraida.tipo === "texto" && textos.length === 0) {
-      advertencias.push("No se encontró texto (¿PDF escaneado?). La obra quedó registrada pero no es consultable.");
-    }
-    if (extraida.tipo !== "texto") {
-      advertencias.push(`Obra de tipo ${extraida.tipo}: registrada con hash y sello; la transcripción es una fase posterior.`);
-    }
-
-    const filas: { obra_id: string; orden: number; contenido: string; embedding: string | null }[] = [];
-    let fallosEmbedding = 0;
-    for (const [orden, contenido] of textos.entries()) {
-      let embedding: string | null = null;
-      if (orden < EMBEDDINGS_EN_LINEA) {
-        try {
-          embedding = comoVector(await embeber(contenido));
-        } catch (_) {
-          fallosEmbedding++;
-        }
-      }
-      filas.push({ obra_id: obraId, orden, contenido, embedding });
-    }
-    if (fallosEmbedding) advertencias.push(`${fallosEmbedding} embeddings fallaron; se reintentan con /obras/reindexar.`);
-
+    filas = textos.map((contenido, orden) => ({ obra_id: obraId, orden, contenido }));
     if (filas.length) {
       const { error: errFrag } = await db.from("fragmentos").insert(filas);
       if (errFrag) throw new Error(errFrag.message);
     }
-    const sinEmbedding = filas.filter((f) => !f.embedding).length;
-
-    const estado = extraida.tipo === "texto" && filas.length === 0 ? "error" : "lista";
-    await db.from("obras").update({
-      estado,
-      num_fragmentos: filas.length,
-      error: estado === "error" ? advertencias[0] : null,
-    }).eq("id", obraId);
-
-    return json({
-      obra: { ...obra, estado, num_fragmentos: filas.length },
-      fragmentos_sin_embedding: sinEmbedding,
-      advertencias,
-    }, 201);
+    let mensajeError: string | null = null;
+    if (extraida.tipo === "texto" && filas.length === 0) {
+      mensajeError = mensajeSinTexto(origen, mime);
+      advertencias.push(mensajeError);
+    }
+    if (extraida.tipo !== "texto") {
+      advertencias.push(`Obra de tipo ${extraida.tipo}: registrada con hash y sello; la transcripción es una fase posterior.`);
+    }
+    estado = mensajeError ? "error" : "lista";
+    const { error: errEstado } = await db.from("obras")
+      .update({ estado, num_fragmentos: filas.length, error: mensajeError }).eq("id", obraId);
+    if (errEstado) throw new Error(errEstado.message);
   } catch (e) {
     await db.from("obras").update({ estado: "error", error: (e as Error).message }).eq("id", obraId);
     throw new ErrorHttp(500, "fragmentacion", `La obra se registró pero falló la fragmentación: ${(e as Error).message}`, { obra_id: obraId });
   }
+
+  // 8. Embeddings después de responder. Si el runtime corta por CPU, lo pendiente lo termina /obras/reindexar.
+  if (filas.length) {
+    enSegundoPlano(completarEmbeddings(db, { obraId }).then((r) => {
+      if (r.errores.length) console.error("embeddings /obras", obraId, r.errores);
+    }));
+    advertencias.push(
+      "Los embeddings se calculan en segundo plano. La obra ya está registrada; " +
+        "/consulta la encontrará en cuanto terminen (normalmente en 1 o 2 minutos).",
+    );
+  }
+
+  return json({
+    obra: { ...obra, estado, num_fragmentos: filas.length },
+    fragmentos_sin_embedding: filas.length,
+    advertencias,
+  }, 201);
+}
+
+// ---------------------------------------------------------------------
+// Utilidades de embeddings y de registros fallidos
+// ---------------------------------------------------------------------
+
+/** Ejecuta una tarea después de responder (EdgeRuntime.waitUntil); fuera del runtime, la espera. */
+function enSegundoPlano(tarea: Promise<unknown>) {
+  // deno-lint-ignore no-explicit-any
+  const runtime = (globalThis as any).EdgeRuntime;
+  if (runtime?.waitUntil) runtime.waitUntil(tarea);
+  else tarea.catch((e) => console.error(e));
+}
+
+/**
+ * Calcula embeddings pendientes, uno por uno, guardando cada uno en cuanto termina.
+ * Se detiene al agotar el presupuesto de tiempo (siempre hace al menos uno), así
+ * nunca pierde trabajo aunque el runtime corte la función.
+ */
+async function completarEmbeddings(
+  db: SupabaseClient,
+  { obraId, limite = 50 }: { obraId?: string; limite?: number },
+): Promise<{ procesados: number; errores: string[] }> {
+  let consulta = db.from("fragmentos").select("id, contenido").is("embedding", null);
+  if (obraId) consulta = consulta.eq("obra_id", obraId);
+  const { data: pendientes, error: e } = await consulta.order("id").limit(limite);
+  if (e) return { procesados: 0, errores: [e.message] };
+
+  const inicio = performance.now();
+  let procesados = 0;
+  const errores: string[] = [];
+  for (const f of pendientes ?? []) {
+    if (procesados + errores.length > 0 && performance.now() - inicio > PRESUPUESTO_EMBEDDINGS_MS) break;
+    try {
+      const { error: eu } = await db.from("fragmentos")
+        .update({ embedding: comoVector(await embeber(f.contenido)) }).eq("id", f.id);
+      if (eu) throw new Error(eu.message);
+      procesados++;
+    } catch (err) {
+      errores.push(`fragmento ${f.id}: ${(err as Error).message}`);
+    }
+  }
+  return { procesados, errores };
+}
+
+/**
+ * Si el registro existente falló (estado "error") o quedó atascado en "procesando",
+ * lo borra junto con su original para permitir subir la obra otra vez. Devuelve true si lo reemplazó.
+ */
+async function reemplazarSiFallo(
+  db: SupabaseClient,
+  existente: { id: string; estado: string; creado_en: string; storage_path: string | null },
+): Promise<boolean> {
+  const atascada = existente.estado === "procesando" &&
+    Date.now() - new Date(existente.creado_en).getTime() > MINUTOS_ATASCADA * 60_000;
+  if (existente.estado !== "error" && !atascada) return false;
+
+  const { error: e } = await db.from("obras").delete().eq("id", existente.id);
+  if (e) {
+    console.error("no se pudo reemplazar la obra fallida", existente.id, e.message);
+    return false; // por ejemplo, si otra tabla la referencia: se responde 409 como antes
+  }
+  if (existente.storage_path) await db.storage.from("originales").remove([existente.storage_path]);
+  return true;
 }
 
 // ---------------------------------------------------------------------
@@ -288,26 +374,14 @@ async function crearObra(req: Request, db: SupabaseClient, id: Identidad): Promi
 async function feeds(db: SupabaseClient): Promise<Response> {
   const { data, error: e } = await db.from("creadores").select("id, nombre, rss_url").not("rss_url", "is", null);
   if (e) throw new ErrorHttp(500, "bd", e.message);
-  return json((data ?? []).map((c) => ({ creador_id: c.id, nombre: c.nombre, rss_url: c.rss_url })));
+  return json((data ?? [])
+    .filter((c) => /^https?:\/\//i.test(c.rss_url ?? "")) // n8n solo descarga direcciones web
+    .map((c) => ({ creador_id: c.id, nombre: c.nombre, rss_url: c.rss_url })));
 }
 
 async function reindexar(req: Request, db: SupabaseClient): Promise<Response> {
-  const limite = Math.min(Math.max(Number(new URL(req.url).searchParams.get("limite") ?? "20") || 20, 1), 50);
-  const { data: pendientes, error: e } = await db.from("fragmentos")
-    .select("id, contenido").is("embedding", null).order("id").limit(limite);
-  if (e) throw new ErrorHttp(500, "bd", e.message);
-
-  let procesados = 0;
-  const errores: string[] = [];
-  for (const f of pendientes ?? []) {
-    try {
-      const { error: eu } = await db.from("fragmentos").update({ embedding: comoVector(await embeber(f.contenido)) }).eq("id", f.id);
-      if (eu) throw new Error(eu.message);
-      procesados++;
-    } catch (err) {
-      errores.push(`fragmento ${f.id}: ${(err as Error).message}`);
-    }
-  }
+  const limite = Math.min(Math.max(Number(new URL(req.url).searchParams.get("limite") ?? "10") || 10, 1), 50);
+  const { procesados, errores } = await completarEmbeddings(db, { limite });
   const { count } = await db.from("fragmentos").select("id", { count: "exact", head: true }).is("embedding", null);
   return json({ procesados, pendientes: count ?? null, errores: errores.slice(0, 5) });
 }
