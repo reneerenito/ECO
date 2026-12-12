@@ -410,11 +410,20 @@ Deno.test({
         ["completada", "ok"],
       ];
       for (const [esperado, estadoSondeo] of casos) {
-        const [c] = await sql`
-          insert into auditoria_corridas (periodo, modo, alfa, semilla, hash_configuracion, version_metodologia,
-                                          presupuesto_max_usd, pct_max_por_titular, fase, cancelacion_pedida)
-          values (${periodoDePrueba()}, 'simulado', 0.01, 1, 'h', '1.0.0', 2, 100, 'preregistrar',
-                  ${esperado === "cancelada"}) returning id`;
+        // el periodo es aleatorio y puede repetirse con otra corrida de prueba: se reintenta
+        let c: { id: string } | undefined;
+        for (let intento = 0; intento < 20 && !c; intento++) {
+          try {
+            [c] = await sql`
+              insert into auditoria_corridas (periodo, modo, alfa, semilla, hash_configuracion, version_metodologia,
+                                              presupuesto_max_usd, pct_max_por_titular, fase, cancelacion_pedida)
+              values (${periodoDePrueba()}, 'simulado', 0.01, 1, 'h', '1.0.0', 2, 100, 'preregistrar',
+                      ${esperado === "cancelada"}) returning id`;
+          } catch (err) {
+            if ((err as { code?: string }).code !== "23505") throw err; // periodo repetido: otro intento
+          }
+        }
+        if (!c) throw new Error("no se pudo crear una corrida de prueba");
         extra.push(c.id);
         await sql`
           insert into auditoria_sondeos (corrida_id, modo, clave_idempotencia, modelo_id, tipo, idioma, hash_prompt,
